@@ -1,17 +1,19 @@
 # Supabase Deployment Guide
 
-Your secured-users feature requires database schema, private storage, and an Edge Function. Here's how to deploy:
+The secured-user and coin-trading features require database schema, private storage, and Edge Functions. Here's how to deploy:
 
 ## Step 1: Run Database Migration
 
 1. Go to your [Supabase Dashboard](https://app.supabase.com)
 2. Select your project: `dnfcnimefgokhezkzack`
 3. Navigate to **SQL Editor** → Click **+ New Query**
-4. Copy and paste the entire contents of `supabase/migrations/20261118230000_secured_users.sql`
-5. Click **Run** and confirm the migration completed
+4. Run `supabase/migrations/20261118230000_secured_users.sql`, then `20261120000000_2x_registration_details.sql`, `20261120010000_2x_dual_coin_holdings.sql`, `20261120020000_2x_coin_unit_pricing.sql`, `20261120030000_2x_per_coin_weight.sql`, `20261120040000_2x_investment_coin_holds.sql`, and `20261120050000_2x_coin_handovers.sql` in order
+5. Confirm all migrations completed successfully
 
 **What it creates:**
-- `secured_users` table with wallet address, mobile, ID file path, security asset, quantity, weight, price, and referrer details
+- `secured_users` table with an auto-generated serial number, user name, mobile, Aadhaar number and address, private front/back Aadhaar images, independent gold/silver coin details, and upline details
+- `secured_user_investment_coin_holds` table for confirmed 2x investment holds
+- `secured_user_coin_handovers` table for management authorizations and signed recipient confirmations
 - `secured_user_nonces` table for one-time wallet-signature challenges
 - RLS policies (direct table access denied for browsers; only Edge Function can read/write)
 - `secured-user-ids` private storage bucket (10 MB max per file; PDF, JPG, PNG only)
@@ -25,14 +27,14 @@ Your secured-users feature requires database schema, private storage, and an Edg
    - **SECURED_USERS_ADMIN_WALLET**: `0xA0fedfbfe186C90aB5a4CBb5Db1c704d72369746`
    - **SECURED_USERS_ALLOWED_ORIGINS**: `http://localhost:5173,https://dexmitra.com` (comma-separated)
 
-## Step 3: Deploy the Edge Function
+## Step 3: Deploy the Edge Functions
 
 ### Option A: Using Supabase Dashboard (No CLI required)
 
-1. Go to **Functions** → Click **Create a New Function**
-2. Name it: `secured-users`
-3. Replace the entire code with contents from `supabase/functions/secured-users/index.ts`
-4. Click **Deploy**
+Create and deploy both functions using their matching source files:
+
+- `secured-users` from `supabase/functions/secured-users/index.ts`
+- `coin-trading` from `supabase/functions/coin-trading/index.ts`
 
 ### Option B: Using Supabase CLI (If you install it later)
 
@@ -43,8 +45,9 @@ npm install -g supabase
 # Link your project
 supabase link --project-ref dnfcnimefgokhezkzack
 
-# Deploy the function
+# Deploy both functions
 supabase functions deploy secured-users
+supabase functions deploy coin-trading
 ```
 
 ## Step 4: Verify the Function Works
@@ -94,6 +97,8 @@ http://localhost:5173,https://your-production-domain.com
 - **Admin Wallet**: The 2x plan form will show the records page only when the connected wallet matches this admin wallet.
 - **Private Storage**: ID documents are stored in a private bucket. Only the Edge Function can upload; only signed URLs (60-second expiry) allow viewing.
 - **Wallet Signatures**: All form submissions and admin reads require Ethereum message signatures verified server-side.
+- **30-day coin hold**: `secured-users` verifies confirmed investment transactions on BNB Smart Chain; `coin-trading` blocks app-based gold and silver buys and sells through 30 days after the investment block time.
+- **Coin handover**: The configured admin/contract-owner wallet authorizes one combined handover of a user's registered coins. The user signs a confirmation with their recipient name; this does not remove any active trading hold.
 
 ---
 

@@ -28,10 +28,16 @@ import {
 import { bsc } from 'viem/chains'
 import { contractAbi, erc20Abi, ADMIN_WALLET_ADDRESS, CONTRACT_ADDRESS, PAYMENT_TOKENS } from './contract'
 import {
+  authorizeSecuredUserCoinHandover,
+  confirmSecuredUserCoinReceipt,
+  getSecuredUserCoinHandover,
+  getSecuredUserInvestmentHold,
   listSecuredUserRecords,
+  recordSecuredUserInvestmentHold,
   requestSecuredUserChallenge,
   securedUsersApiConfigured,
   submitSecuredUserRecord,
+  type SecuredUserCoinHandover,
   type SecuredUserRecord,
 } from './securedUsersApi'
 import './dashboard.css'
@@ -101,6 +107,11 @@ type ContractTerms = {
 
 type Action = 'register' | 'invest' | 'withdraw' | 'reinvest' | 'upgrade'
 const ZERO_REFERRER = '0x0000000000000000000000000000000000000000' as Address
+const COIN_WEIGHT_OPTIONS = {
+  gold: [1, 2, 5, 10, 20, 50, 100],
+  silver: [40, 80, 200],
+} as const
+const COIN_UNIT_PRICES = { gold: '18000', silver: '250' } as const
 
 const publicClient = createPublicClient({
   chain: bsc,
@@ -153,6 +164,17 @@ function adminField(values: Record<string, FormDataEntryValue>, name: string) {
   return value.trim()
 }
 
+function totalCoinValue(coin: 'gold' | 'silver', quantity: string, weightPerCoinGrams: string, unitPrice: string) {
+  if (!/^[1-9]\d*$/.test(quantity) || !Number.isSafeInteger(Number(quantity))) return ''
+  if (!COIN_WEIGHT_OPTIONS[coin].some((weight) => String(weight) === weightPerCoinGrams)) return ''
+  if (!/^(?:\d+|\d*\.\d{1,6})$/.test(unitPrice)) return ''
+
+  const [whole, fraction = ''] = unitPrice.split('.')
+  const scaledUnitPrice = BigInt(whole || '0') * 1_000_000n + BigInt(fraction.padEnd(6, '0') || '0')
+  const total = scaledUnitPrice * BigInt(weightPerCoinGrams) * BigInt(quantity)
+  return `${total / 1_000_000n}.${(total % 1_000_000n).toString().padStart(6, '0')}`
+}
+
 /* Animated counter: counts from 0 to target over ~1.2s with ease-out */
 function formatJoinedAt(ts: bigint) {
   return new Date(Number(ts) * 1000).toLocaleDateString(undefined, {
@@ -196,6 +218,13 @@ function Skeleton({ width = 80 }: { width?: number }) {
   return <span className="skeleton" style={{ width: `${width}px` }} />
 }
 
+function formatCoinHandoverHoldings(handover: SecuredUserCoinHandover) {
+  return [
+    handover.gold ? `Gold: ${handover.gold.quantity} coin(s), ${handover.gold.totalWeightGrams} g` : null,
+    handover.silver ? `Silver: ${handover.silver.quantity} coin(s), ${handover.silver.totalWeightGrams} g` : null,
+  ].filter((holding): holding is string => holding !== null).join(' · ')
+}
+
 function App() {
   const [account, setAccount] = useState<Address | null>(null)
   const [summary, setSummary] = useState<UserSummary | null>(null)
@@ -222,6 +251,22 @@ function App() {
   const [securedUserRecordWallet, setSecuredUserRecordWallet] = useState<Address | null>(null)
   const [securedUserError, setSecuredUserError] = useState('')
   const [securedUserFormValid, setSecuredUserFormValid] = useState(false)
+  const [handoverBusyWallet, setHandoverBusyWallet] = useState<string | null>(null)
+  const [coinHoldUntil, setCoinHoldUntil] = useState<{ wallet: Address; holdUntil: string | null } | null>(null)
+  const [coinHoldError, setCoinHoldError] = useState<{ wallet: Address; message: string } | null>(null)
+  const [pendingCoinHold, setPendingCoinHold] = useState<{ wallet: Address; transactionHash: `0x${string}` } | null>(null)
+  const [coinHoldRetryBusy, setCoinHoldRetryBusy] = useState(false)
+  const [coinHandoverStatus, setCoinHandoverStatus] = useState<{
+    wallet: Address
+    hasSecuredRecord: boolean | null
+    handover: SecuredUserCoinHandover | null
+    error: string | null
+  } | null>(null)
+  const [recipientName, setRecipientName] = useState('')
+  const [coinReceiptBusy, setCoinReceiptBusy] = useState(false)
+  const [selectedSecurityAssets, setSelectedSecurityAssets] = useState({ gold: true, silver: false })
+  const [coinQuantities, setCoinQuantities] = useState({ gold: '', silver: '' })
+  const [coinWeights, setCoinWeights] = useState({ gold: '', silver: '' })
   const [tokenAddress, setTokenAddress] = useState<string>(() => {
     const savedToken = localStorage.getItem('dexmitra-token')
     return PAYMENT_TOKENS.find((token) => token.address.toLowerCase() === savedToken?.toLowerCase())?.address ?? PAYMENT_TOKENS[0].address
@@ -251,6 +296,34 @@ function App() {
   useEffect(() => {
     localStorage.setItem('dexmitra-token', tokenAddress)
   }, [tokenAddress])
+
+  useEffect(() => {
+    let active = true
+    if (!account || !securedUsersApiConfigured) return
+
+    void getSecuredUserInvestmentHold(account)
+      .then(({ holdUntil }) => {
+        if (active) setCoinHoldUntil({ wallet: account, holdUntil })
+      })
+      .catch((holdError) => {
+        if (active) setCoinHoldError({ wallet: account, message: readableError(holdError) })
+      })
+    return () => { active = false }
+  }, [account])
+
+  useEffect(() => {
+    let active = true
+    if (!account || !securedUsersApiConfigured) return
+
+    void getSecuredUserCoinHandover(account)
+      .then(({ hasSecuredRecord, handover }) => {
+        if (active) setCoinHandoverStatus({ wallet: account, hasSecuredRecord, handover, error: null })
+      })
+      .catch((handoverError) => {
+        if (active) setCoinHandoverStatus({ wallet: account, hasSecuredRecord: null, handover: null, error: readableError(handoverError) })
+      })
+    return () => { active = false }
+  }, [account, refreshVersion])
 
   useEffect(() => {
     let active = true
@@ -512,6 +585,65 @@ function App() {
     return { nonce: challenge.nonce, signature }
   }
 
+  async function authorizeCoinHandover(targetWallet: string) {
+    if (!account) return
+    setHandoverBusyWallet(targetWallet)
+    setSecuredUserError('')
+    setSecuredUsersLoading(true)
+    try {
+      if (!securedUsersApiConfigured) throw new Error('Supabase storage is not configured.')
+      const auth = await signSecuredUserRequest('list')
+      await authorizeSecuredUserCoinHandover(account, targetWallet, auth)
+      setSecuredUsersRefresh((version) => version + 1)
+    } catch (authorizationError) {
+      setSecuredUserError(readableError(authorizationError))
+      setSecuredUsersLoading(false)
+    } finally {
+      setHandoverBusyWallet(null)
+    }
+  }
+
+  async function submitCoinReceipt(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!account) return
+    const activeStatus = coinHandoverStatus?.wallet.toLowerCase() === account.toLowerCase()
+      ? coinHandoverStatus
+      : null
+    const handover = activeStatus?.handover
+    const name = recipientName.trim()
+    if (!handover) {
+      setCoinHandoverStatus({ wallet: account, hasSecuredRecord: true, handover: null, error: 'Management has not authorized a coin handover for this wallet.' })
+      return
+    }
+    if (name.length < 2 || name.length > 100) {
+      setCoinHandoverStatus({ wallet: account, hasSecuredRecord: true, handover, error: 'Enter your name using 2 to 100 characters.' })
+      return
+    }
+
+    setCoinReceiptBusy(true)
+    setCoinHandoverStatus({ wallet: account, hasSecuredRecord: true, handover, error: null })
+    try {
+      const message = [
+        'Dexmitra coin receipt confirmation',
+        `Wallet: ${account.toLowerCase()}`,
+        `Management authorized at: ${handover.authorizedAt}`,
+        `Gold: ${handover.gold ? `${handover.gold.quantity} coin(s), ${handover.gold.totalWeightGrams} g total` : 'none'}`,
+        `Silver: ${handover.silver ? `${handover.silver.quantity} coin(s), ${handover.silver.totalWeightGrams} g total` : 'none'}`,
+        `Recipient name: ${name}`,
+        'I confirm that I have received the coins registered to this wallet.',
+      ].join('\n')
+      const client = await walletClient()
+      const signature = await client.signMessage({ message })
+      const confirmedHandover = await confirmSecuredUserCoinReceipt(account, name, signature)
+      setCoinHandoverStatus({ wallet: account, hasSecuredRecord: true, handover: confirmedHandover, error: null })
+      setRecipientName('')
+    } catch (receiptError) {
+      setCoinHandoverStatus({ wallet: account, hasSecuredRecord: true, handover, error: readableError(receiptError) })
+    } finally {
+      setCoinReceiptBusy(false)
+    }
+  }
+
   async function saveSecuredUserDetails(form: HTMLFormElement) {
     if (!account) throw new Error('Connect your wallet first.')
     if (!securedUsersApiConfigured) throw new Error('Supabase storage is not configured.')
@@ -523,47 +655,58 @@ function App() {
       return field.trim()
     }
 
+    const name = value('2x name')
     const mobileNumber = value('2x mobile number')
-    const idDocument = values.get('2x ID document')
-    const securityAsset = value('2x security asset')
-    const quantity = value('2x quantity')
-    const weightGrams = value('2x weight')
-    const price = value('2x price')
+    const aadhaarNumber = value('2x Aadhaar number')
+    const address = value('2x address')
+    const aadhaarFront = values.get('2x Aadhaar front')
+    const aadhaarBack = values.get('2x Aadhaar back')
     const referrerName = value('2x referrer name')
     const referrerMobileNumber = value('2x referrer mobile number')
+    const coinHolding = (coin: 'gold' | 'silver') => {
+      if (values.get(`2x ${coin} selected`) !== 'on') return null
+      const quantity = value(`2x ${coin} quantity`)
+      const weightPerCoinGrams = value(`2x ${coin} weight per coin`)
+      const unitPrice = COIN_UNIT_PRICES[coin]
+      if (!totalCoinValue(coin, quantity, weightPerCoinGrams, unitPrice)) {
+        throw new Error(`Enter a valid ${coin} quantity and per-coin weight.`)
+      }
+      return {
+        quantity,
+        weightPerCoinGrams,
+      }
+    }
+    const gold = coinHolding('gold')
+    const silver = coinHolding('silver')
     const validPhone = (phone: string) => /^\+?[0-9\s().-]{5,40}$/.test(phone) && (phone.match(/\d/g)?.length ?? 0) >= 5
     if (!validPhone(mobileNumber) || !validPhone(referrerMobileNumber)) {
-      throw new Error('Enter valid user and referrer mobile numbers.')
+      throw new Error('Enter valid user and upline mobile numbers.')
     }
-    if (!(idDocument instanceof File) || idDocument.size === 0 || idDocument.size > 10 * 1024 * 1024) {
-      throw new Error('Select an ID file no larger than 10 MB.')
+    if (!/^\d{12}$/.test(aadhaarNumber)) {
+      throw new Error('Enter a valid 12-digit Aadhaar number.')
     }
-    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(idDocument.type)) {
-      throw new Error('ID document must be a PDF, JPG, or PNG file.')
+    if (!(aadhaarFront instanceof File) || !(aadhaarBack instanceof File)) {
+      throw new Error('Upload both sides of the Aadhaar card.')
     }
-    if (securityAsset !== 'Gold coin' && securityAsset !== 'Silver coin') {
-      throw new Error('Select Gold coin or Silver coin.')
+    const validAadhaarImage = (file: File) =>
+      file.size > 0 && file.size <= 10 * 1024 * 1024 && ['image/jpeg', 'image/png'].includes(file.type)
+    if (!validAadhaarImage(aadhaarFront) || !validAadhaarImage(aadhaarBack)) {
+      throw new Error('Aadhaar images must be JPG or PNG files no larger than 10 MB each.')
     }
-    if (!/^[1-9]\d*$/.test(quantity) || !Number.isSafeInteger(Number(quantity))) {
-      throw new Error('Quantity must be a positive whole number.')
-    }
-    if (!/^(?:\d+|\d*\.\d+)$/.test(weightGrams) || !Number.isFinite(Number(weightGrams)) || Number(weightGrams) <= 0) {
-      throw new Error('Weight must be greater than zero grams.')
-    }
-    if (!/^(?:\d+|\d*\.\d+)$/.test(price) || !Number.isFinite(Number(price)) || Number(price) <= 0) {
-      throw new Error('Price must be greater than zero.')
-    }
+    if (!gold && !silver) throw new Error('Select at least one coin type.')
     if (!isAddress(referrer)) throw new Error('Enter a valid referrer address before saving.')
 
     const auth = await signSecuredUserRequest('submit')
     const record = await submitSecuredUserRecord({
       walletAddress: account,
+      name,
       mobileNumber,
-      idDocument,
-      securityAsset,
-      quantity,
-      weightGrams,
-      price,
+      aadhaarNumber,
+      address,
+      aadhaarFront,
+      aadhaarBack,
+      gold,
+      silver,
       referrerName,
       referrerMobileNumber,
       referrerAddress: getAddress(referrer),
@@ -594,9 +737,13 @@ function App() {
     setError('')
     setNotice('')
     setTxHash('')
+    let transactionConfirmed = false
+    let requiresCoinHold = false
+    let confirmedHash: `0x${string}` | null = null
     try {
       if (!account) throw new Error('Connect your wallet first.')
       if (!terms || terms.paused) throw new Error('Contract actions are currently unavailable.')
+      requiresCoinHold = action === 'invest' && summary?.plan === terms.plans[0]
       if (action === 'register' && summary?.registered) throw new Error('This wallet is already registered.')
       if (action === 'register' && Number(plan) === terms.plans[0] &&
         (!securedUserRecordId || securedUserRecordWallet?.toLowerCase() !== account.toLowerCase())) {
@@ -636,14 +783,48 @@ function App() {
 
       setTxHash(hash)
       setNotice('Transaction submitted. Waiting for BNB Smart Chain confirmation...')
-      await publicClient.waitForTransactionReceipt({ hash })
-      setNotice('Transaction confirmed.')
+      const receipt = await publicClient.waitForTransactionReceipt({ hash })
+      if (receipt.status !== 'success') throw new Error('The transaction was not successful.')
+      transactionConfirmed = true
+      confirmedHash = hash
+      if (requiresCoinHold) {
+        setPendingCoinHold({ wallet: account, transactionHash: hash })
+        const { holdUntil } = await recordSecuredUserInvestmentHold(account, hash)
+        setCoinHoldUntil({ wallet: account, holdUntil })
+        setCoinHoldError(null)
+        setPendingCoinHold(null)
+        setNotice(`Investment confirmed. Gold and silver coin trading are locked until ${new Date(holdUntil).toLocaleString()}.`)
+      } else {
+        setNotice('Transaction confirmed.')
+      }
       setAmount('')
       setRefreshVersion((version) => version + 1)
     } catch (actionError) {
-      setError(readableError(actionError))
+      if (transactionConfirmed && requiresCoinHold && confirmedHash && account) {
+        setPendingCoinHold({ wallet: account, transactionHash: confirmedHash })
+      }
+      setError(transactionConfirmed && requiresCoinHold
+        ? `Investment succeeded, but its 30-day coin hold could not be recorded. ${readableError(actionError)}`
+        : readableError(actionError))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function retryInvestmentCoinHold() {
+    if (!account || !pendingCoinHold || pendingCoinHold.wallet.toLowerCase() !== account.toLowerCase()) return
+    setCoinHoldRetryBusy(true)
+    setError('')
+    try {
+      const { holdUntil } = await recordSecuredUserInvestmentHold(account, pendingCoinHold.transactionHash)
+      setCoinHoldUntil({ wallet: account, holdUntil })
+      setCoinHoldError(null)
+      setPendingCoinHold(null)
+      setNotice(`Gold and silver coin trading are locked until ${new Date(holdUntil).toLocaleString()}.`)
+    } catch (retryError) {
+      setError(`The investment is confirmed, but its 30-day coin hold is still not recorded. ${readableError(retryError)}`)
+    } finally {
+      setCoinHoldRetryBusy(false)
     }
   }
 
@@ -732,6 +913,14 @@ function App() {
   const isConfiguredAdmin = Boolean(account && account.toLowerCase() === ADMIN_WALLET_ADDRESS.toLowerCase())
   const isContractOwner = Boolean(account && contractOwner && account.toLowerCase() === contractOwner.toLowerCase())
   const isPendingContractOwner = Boolean(account && pendingContractOwner && account.toLowerCase() === pendingContractOwner.toLowerCase())
+  const currentCoinHandoverStatus = account && coinHandoverStatus?.wallet.toLowerCase() === account.toLowerCase()
+    ? coinHandoverStatus
+    : null
+  const canConfirmCoinHandover = Boolean(account && (
+    (terms && summary?.plan === terms.plans[0]) ||
+    currentCoinHandoverStatus?.hasSecuredRecord ||
+    currentCoinHandoverStatus?.error
+  ))
 
   useEffect(() => {
     if (adminPage !== 'secured-users' || !isContractOwner || !account) return
@@ -832,17 +1021,55 @@ function App() {
               {securedUsers.map((record) => (
                 <article className="secured-user-record" key={record.id}>
                   <div className="secured-user-record-heading">
-                    <strong>{record.walletAddress}</strong>
+                    <strong>S. No. {record.serialNumber} · {record.name || record.walletAddress}</strong>
                     <span>2x plan</span>
                   </div>
                   <dl className="secured-user-details">
+                    <div><dt>Wallet</dt><dd>{record.walletAddress}</dd></div>
+                    <div><dt>Name</dt><dd>{record.name || '—'}</dd></div>
                     <div><dt>Mobile</dt><dd>{record.mobileNumber}</dd></div>
-                    <div><dt>ID document</dt><dd><a href={record.idFileUrl} target="_blank" rel="noreferrer">{record.idFileName} <ExternalLink size={12} /></a></dd></div>
-                    <div><dt>Security</dt><dd>{record.quantity} × {record.securityAsset}, {record.weightGrams} g</dd></div>
-                    <div><dt>Price</dt><dd>{record.price}</dd></div>
-                    <div><dt>Referred by</dt><dd>{record.referrerName}<br />{record.referrerMobileNumber}<br />{record.referrerAddress}</dd></div>
+                    <div><dt>Aadhaar no.</dt><dd>{record.aadhaarNumber || '—'}</dd></div>
+                    <div><dt>Address</dt><dd>{record.address || '—'}</dd></div>
+                    <div><dt>Aadhaar front</dt><dd><a href={record.idFileUrl} target="_blank" rel="noreferrer">View front <ExternalLink size={12} /></a></dd></div>
+                    <div><dt>Aadhaar back</dt><dd>{record.aadhaarBackFileUrl ? <a href={record.aadhaarBackFileUrl} target="_blank" rel="noreferrer">View back <ExternalLink size={12} /></a> : '—'}</dd></div>
+                    <div>
+                      <dt>Security</dt>
+                      <dd>
+                        {record.gold && <div>Gold coin: {record.gold.weightPerCoinGrams === null ? `${record.gold.totalWeightGrams} g total` : `${record.gold.quantity} × ${record.gold.weightPerCoinGrams} g/coin`} · ₹{record.gold.unitPrice ?? '—'}/g · Total ₹{record.gold.totalPrice}</div>}
+                        {record.silver && <div>Silver coin: {record.silver.weightPerCoinGrams === null ? `${record.silver.totalWeightGrams} g total` : `${record.silver.quantity} × ${record.silver.weightPerCoinGrams} g/coin`} · ₹{record.silver.unitPrice ?? '—'}/g · Total ₹{record.silver.totalPrice}</div>}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Coin handover</dt>
+                      <dd>
+                        {!record.handover
+                          ? 'Awaiting management authorization'
+                          : record.handover.receivedAt
+                            ? `Received by ${record.handover.recipientName} on ${new Date(record.handover.receivedAt).toLocaleString()}`
+                            : `Authorized by ${record.handover.authorizedBy} on ${new Date(record.handover.authorizedAt).toLocaleString()}`}
+                      </dd>
+                    </div>
+                    {record.handover && (
+                      <div><dt>Authorized coins</dt><dd>{formatCoinHandoverHoldings(record.handover)}</dd></div>
+                    )}
+                    <div><dt>Upline</dt><dd>{record.referrerName}<br />{record.referrerMobileNumber}<br />{record.referrerAddress}</dd></div>
                     <div><dt>Added</dt><dd>{new Date(record.createdAt).toLocaleString()}</dd></div>
                   </dl>
+                  <div className="coin-handover-admin">
+                    <p>You may authorize one combined handover of this user's registered coins at any time. This does not cancel the 30-day trading hold.</p>
+                    <button
+                      className="submit-button"
+                      type="button"
+                      disabled={Boolean(record.handover) || Boolean(handoverBusyWallet)}
+                      onClick={() => void authorizeCoinHandover(record.walletAddress)}
+                    >
+                      {handoverBusyWallet?.toLowerCase() === record.walletAddress.toLowerCase()
+                        ? 'Authorizing handover…'
+                        : record.handover
+                          ? 'Handover authorized'
+                          : 'Authorize combined handover'}
+                    </button>
+                  </div>
                 </article>
               ))}
             </section>
@@ -1727,19 +1954,30 @@ function App() {
                 ))}
               </div>
               <form className="action-form" onSubmit={(event) => void submitAction(event)}>
+                {coinHoldUntil && coinHoldUntil.wallet.toLowerCase() === account?.toLowerCase() && coinHoldUntil.holdUntil && (
+                  <p className="coin-hold-notice" role="status">
+                    Gold and silver coin trading are locked until {new Date(coinHoldUntil.holdUntil).toLocaleString()} after your confirmed investment.
+                  </p>
+                )}
+                {coinHoldError && coinHoldError.wallet.toLowerCase() === account?.toLowerCase() && <p className="coin-hold-error" role="alert">Could not check the coin hold status: {coinHoldError.message}</p>}
+                {pendingCoinHold && pendingCoinHold.wallet.toLowerCase() === account?.toLowerCase() && (
+                  <button className="submit-button" type="button" disabled={coinHoldRetryBusy} onClick={() => void retryInvestmentCoinHold()}>
+                    {coinHoldRetryBusy ? 'Recording 30-day hold…' : 'Retry recording 30-day hold'}
+                  </button>
+                )}
                 {!['upgrade', 'reinvest'].includes(action) && <label className="field-label" htmlFor="token-address">Payment token</label>}
                 {!['upgrade', 'reinvest'].includes(action) && <select id="token-address" value={tokenAddress} onChange={(event) => setTokenAddress(event.target.value)}>{PAYMENT_TOKENS.filter((token) => !(action === 'withdraw' && token.symbol === 'GC')).map((token) => <option value={token.address} key={token.address}>{token.symbol} · {token.name}</option>)}</select>}
                 {!['upgrade', 'reinvest'].includes(action) && <div className={`token-validation ${tokenAllowed === true ? 'valid' : tokenAllowed === false ? 'invalid' : ''}`}>{tokenAllowed === true ? `${tokenSymbol} · ${tokenDecimals} decimals · allowed by contract` : tokenAllowed === false ? 'Token is not allowed by the contract' : 'Checking token with the contract…'}</div>}
 
                 {action === 'register' && (
                   <>
-                    <label className="field-label" htmlFor="referrer">Referrer address</label>
+                    <label className="field-label" htmlFor="referrer">Upline wallet address</label>
                     <div className="referrer-segment">
-                      <button type="button" className={`referrer-btn ${referrerMode === 'manual' ? 'selected' : ''}`} disabled={securedUserSaveBusy || busy} onClick={() => { setReferrerMode('manual'); if (referrer === ZERO_REFERRER) setReferrer(''); setSecuredUserRecordId(null); setSecuredUserRecordWallet(null); setSecuredUserFormValid(false) }}>Enter referrer</button>
+                      <button type="button" className={`referrer-btn ${referrerMode === 'manual' ? 'selected' : ''}`} disabled={securedUserSaveBusy || busy} onClick={() => { setReferrerMode('manual'); if (referrer === ZERO_REFERRER) setReferrer(''); setSecuredUserRecordId(null); setSecuredUserRecordWallet(null); setSecuredUserFormValid(false) }}>Enter upline</button>
                       <button type="button" className={`referrer-btn ${referrerMode === 'root' ? 'selected' : ''}`} disabled={securedUserSaveBusy || busy} onClick={() => { setReferrerMode('root'); setReferrer(ZERO_REFERRER); setSecuredUserRecordId(null); setSecuredUserRecordWallet(null); setSecuredUserFormValid(false) }}>No referrer</button>
                     </div>
                     <input id="referrer" value={referrer} onChange={(event) => { setReferrer(event.target.value.trim()); setSecuredUserRecordId(null); setSecuredUserRecordWallet(null); setSecuredUserFormValid(false) }} placeholder="0x…" spellCheck={false} autoComplete="off" disabled={referrerMode === 'root' || securedUserSaveBusy || busy} />
-                    <p className="form-hint">{referrerMode === 'root' ? 'Root registration: referrer will be set to 0x0000…0000 automatically.' : 'Must be an already-registered account address.'}</p>
+                    <p className="form-hint">{referrerMode === 'root' ? 'Root registration: upline wallet will be set to 0x0000…0000 automatically.' : 'Must be an already-registered account address.'}</p>
                     <label className="field-label" htmlFor="registration-plan">Plan</label>
                     <select id="registration-plan" value={plan} disabled={securedUserSaveBusy || busy} onChange={(event) => { setPlan(event.target.value); setSecuredUserFormValid(false); setSecuredUserRecordId(null); setSecuredUserRecordWallet(null) }}>{eligiblePlans.map((planId) => <option value={planId} key={planId}>Plan {planNames[planId]}</option>)}</select>
                     {requiresSecuredUserDetails && (
@@ -1750,56 +1988,124 @@ function App() {
                         </div>
                         <p className="secured-user-registration-warning" role="note">
                           {securedUsersApiConfigured
-                            ? 'Your ID document is stored privately. Sign the wallet authorization to save these details before registering for 2x.'
+                            ? 'Your Aadhaar images are stored privately. Sign the wallet authorization to save these details before registering for 2x.'
                             : 'Supabase is not configured. Details cannot be saved, so 2x registration is unavailable until secure storage is set up.'}
                         </p>
                         <fieldset
                           className="secured-user-registration-fields"
                           disabled={securedUserSaveBusy || busy}
                           onChange={(event) => {
-                            const fields = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
-                            const idFile = fields.find((field): field is HTMLInputElement => field instanceof HTMLInputElement && field.type === 'file')
-                            const file = idFile?.files?.[0]
-                            const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png']
-                            const validFile = Boolean(file && allowedTypes.includes(file.type) && file.size <= 10 * 1024 * 1024)
-                            setSecuredUserFormValid(fields.every((field) => field.checkValidity()) && validFile)
+                            const fields = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea'))
+                            const fileFields = fields.filter((field): field is HTMLInputElement => field instanceof HTMLInputElement && field.type === 'file')
+                            const files = fileFields.map((field) => field.files?.[0])
+                            const allowedTypes = ['image/jpeg', 'image/png']
+                            const validFiles = files.length === 2 && files.every((file) => file && allowedTypes.includes(file.type) && file.size > 0 && file.size <= 10 * 1024 * 1024)
+                            const coinCheckboxes = fields.filter((field): field is HTMLInputElement => field instanceof HTMLInputElement && field.type === 'checkbox')
+                            const selectedCoins = coinCheckboxes.filter((field) => field.checked)
+                            const selectedGold = coinCheckboxes.some((field) => field.name === '2x gold selected' && field.checked)
+                            const selectedSilver = coinCheckboxes.some((field) => field.name === '2x silver selected' && field.checked)
+                            const fieldValue = (name: string) => fields.find((field) => field.name === name)?.value ?? ''
+                            const validCoinTotals =
+                              (!selectedGold || Boolean(totalCoinValue('gold', fieldValue('2x gold quantity'), fieldValue('2x gold weight per coin'), COIN_UNIT_PRICES.gold))) &&
+                              (!selectedSilver || Boolean(totalCoinValue('silver', fieldValue('2x silver quantity'), fieldValue('2x silver weight per coin'), COIN_UNIT_PRICES.silver)))
+                            setSelectedSecurityAssets({
+                              gold: selectedGold,
+                              silver: selectedSilver,
+                            })
+                            setSecuredUserFormValid(fields.every((field) => field.checkValidity()) && validFiles && selectedCoins.length > 0 && validCoinTotals)
                             setSecuredUserRecordId(null)
                             setSecuredUserRecordWallet(null)
                           }}
                         >
                           <label className="secured-user-field">
+                            <span className="field-label">Name</span>
+                            <input name="2x name" type="text" autoComplete="name" maxLength={160} placeholder="Full name" required />
+                          </label>
+                          <label className="secured-user-field">
                             <span className="field-label">Mobile number</span>
                             <input name="2x mobile number" type="tel" autoComplete="off" placeholder="Mobile number" required />
                           </label>
                           <label className="secured-user-field">
-                            <span className="field-label">ID document (PDF, JPG, PNG; max 10 MB)</span>
-                            <input name="2x ID document" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required />
+                            <span className="field-label">Aadhaar number (12 digits)</span>
+                            <input name="2x Aadhaar number" type="text" inputMode="numeric" autoComplete="off" pattern="[0-9]{12}" maxLength={12} placeholder="12-digit Aadhaar number" required />
                           </label>
                           <label className="secured-user-field">
-                            <span className="field-label">Security asset</span>
-                            <select name="2x security asset" defaultValue="Gold coin">
-                              <option>Gold coin</option>
-                              <option>Silver coin</option>
-                            </select>
+                            <span className="field-label">Address</span>
+                            <textarea name="2x address" autoComplete="street-address" maxLength={500} placeholder="Full address" rows={2} required />
                           </label>
                           <label className="secured-user-field">
-                            <span className="field-label">Quantity</span>
-                            <input name="2x quantity" type="number" min="1" step="1" placeholder="Number of coins" required />
+                            <span className="field-label">Aadhaar front (JPG, PNG; max 10 MB)</span>
+                            <input name="2x Aadhaar front" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required />
                           </label>
                           <label className="secured-user-field">
-                            <span className="field-label">Weight (g)</span>
-                            <input name="2x weight" type="number" min="0.01" step="0.01" placeholder="Total weight in grams" required />
+                            <span className="field-label">Aadhaar back (JPG, PNG; max 10 MB)</span>
+                            <input name="2x Aadhaar back" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required />
                           </label>
+                          <p className="secured-user-coin-hint">Weights are per coin. Total value = quantity × per-coin weight × rate. Gold: ₹18,000/g; silver: ₹250/g.</p>
+                          <section className="secured-user-coin-group" aria-label="Gold coin details">
+                            <label className="secured-user-coin-toggle">
+                              <input name="2x gold selected" type="checkbox" checked={selectedSecurityAssets.gold} onChange={(event) => setSelectedSecurityAssets((current) => ({ ...current, gold: event.target.checked }))} />
+                              <span>Gold coin</span>
+                            </label>
+                            {selectedSecurityAssets.gold && (
+                              <div className="secured-user-coin-fields">
+                                <label className="secured-user-field">
+                                  <span className="field-label">Gold quantity</span>
+                                  <input name="2x gold quantity" type="number" min="1" step="1" placeholder="Number of gold coins" value={coinQuantities.gold} onChange={(event) => setCoinQuantities((current) => ({ ...current, gold: event.target.value }))} required />
+                                </label>
+                                <label className="secured-user-field">
+                                  <span className="field-label">Gold weight per coin (g)</span>
+                                  <select name="2x gold weight per coin" value={coinWeights.gold} onChange={(event) => setCoinWeights((current) => ({ ...current, gold: event.target.value }))} required>
+                                    <option value="">Select per-coin weight</option>
+                                    {COIN_WEIGHT_OPTIONS.gold.map((weight) => <option value={weight} key={weight}>{weight} g</option>)}
+                                  </select>
+                                </label>
+                                <label className="secured-user-field">
+                                  <span className="field-label">Gold unit price (₹/g)</span>
+                                  <input name="2x gold unit price" type="number" value={COIN_UNIT_PRICES.gold} readOnly />
+                                </label>
+                                <label className="secured-user-field">
+                                  <span className="field-label">Gold total value (₹)</span>
+                                  <input name="2x gold total value" type="number" value={totalCoinValue('gold', coinQuantities.gold, coinWeights.gold, COIN_UNIT_PRICES.gold)} readOnly />
+                                </label>
+                              </div>
+                            )}
+                          </section>
+                          <section className="secured-user-coin-group" aria-label="Silver coin details">
+                            <label className="secured-user-coin-toggle">
+                              <input name="2x silver selected" type="checkbox" checked={selectedSecurityAssets.silver} onChange={(event) => setSelectedSecurityAssets((current) => ({ ...current, silver: event.target.checked }))} />
+                              <span>Silver coin</span>
+                            </label>
+                            {selectedSecurityAssets.silver && (
+                              <div className="secured-user-coin-fields">
+                                <label className="secured-user-field">
+                                  <span className="field-label">Silver quantity</span>
+                                  <input name="2x silver quantity" type="number" min="1" step="1" placeholder="Number of silver coins" value={coinQuantities.silver} onChange={(event) => setCoinQuantities((current) => ({ ...current, silver: event.target.value }))} required />
+                                </label>
+                                <label className="secured-user-field">
+                                  <span className="field-label">Silver weight per coin (g)</span>
+                                  <select name="2x silver weight per coin" value={coinWeights.silver} onChange={(event) => setCoinWeights((current) => ({ ...current, silver: event.target.value }))} required>
+                                    <option value="">Select per-coin weight</option>
+                                    {COIN_WEIGHT_OPTIONS.silver.map((weight) => <option value={weight} key={weight}>{weight} g</option>)}
+                                  </select>
+                                </label>
+                                <label className="secured-user-field">
+                                  <span className="field-label">Silver unit price (₹/g)</span>
+                                  <input name="2x silver unit price" type="number" value={COIN_UNIT_PRICES.silver} readOnly />
+                                </label>
+                                <label className="secured-user-field">
+                                  <span className="field-label">Silver total value (₹)</span>
+                                  <input name="2x silver total value" type="number" value={totalCoinValue('silver', coinQuantities.silver, coinWeights.silver, COIN_UNIT_PRICES.silver)} readOnly />
+                                </label>
+                              </div>
+                            )}
+                          </section>
                           <label className="secured-user-field">
-                            <span className="field-label">Price</span>
-                            <input name="2x price" type="number" min="0.01" step="0.01" placeholder="Price" required />
-                          </label>
-                          <label className="secured-user-field">
-                            <span className="field-label">Referrer name</span>
+                            <span className="field-label">Upline name</span>
                             <input name="2x referrer name" type="text" autoComplete="off" placeholder="Referrer name" required />
                           </label>
                           <label className="secured-user-field">
-                            <span className="field-label">Referrer mobile number</span>
+                            <span className="field-label">Upline mobile number</span>
                             <input name="2x referrer mobile number" type="tel" autoComplete="off" placeholder="Referrer mobile number" required />
                           </label>
                         </fieldset>
@@ -1881,6 +2187,57 @@ function App() {
                 {!account && <p className="connect-hint">Connect a wallet to enable transactions.</p>}
                 {terms?.paused && <p className="connect-hint">Contract is paused. New transactions are disabled.</p>}
               </form>
+              {canConfirmCoinHandover && account && (
+                <section className="coin-handover-card" aria-label="Coin receipt confirmation">
+                  <div className="coin-handover-heading">
+                    <h3>Registered coin handover</h3>
+                    <button
+                      className="icon-button"
+                      type="button"
+                      onClick={() => setRefreshVersion((version) => version + 1)}
+                      aria-label="Refresh coin handover status"
+                      title="Refresh handover status"
+                    >
+                      <RefreshCw size={14} />
+                    </button>
+                  </div>
+                  {!currentCoinHandoverStatus ? (
+                    <p>{securedUsersApiConfigured ? 'Checking management authorization…' : 'Supabase must be configured to check for management authorization.'}</p>
+                  ) : currentCoinHandoverStatus.error && !currentCoinHandoverStatus.handover ? (
+                    <p className="coin-handover-error" role="alert">{currentCoinHandoverStatus.error}</p>
+                  ) : !currentCoinHandoverStatus.handover ? (
+                    <p>Awaiting management authorization for the combined gold and silver coin handover.</p>
+                  ) : currentCoinHandoverStatus.handover.receivedAt ? (
+                    <p className="coin-handover-confirmed" role="status">
+                      Receipt confirmed by {currentCoinHandoverStatus.handover.recipientName} on {new Date(currentCoinHandoverStatus.handover.receivedAt).toLocaleString()}.
+                    </p>
+                  ) : (
+                    <>
+                      {currentCoinHandoverStatus.error && <p className="coin-handover-error" role="alert">{currentCoinHandoverStatus.error}</p>}
+                      <p>
+                        Management authorized this combined handover of your registered coins on {new Date(currentCoinHandoverStatus.handover.authorizedAt).toLocaleString()}.
+                        Confirm only after you have received the coins. This confirmation does not cancel the 30-day trading hold.
+                      </p>
+                      <p>Authorized coins: {formatCoinHandoverHoldings(currentCoinHandoverStatus.handover)}.</p>
+                      <form className="coin-handover-form" onSubmit={(event) => void submitCoinReceipt(event)}>
+                        <label className="field-label" htmlFor="coin-recipient-name">Recipient name</label>
+                        <input
+                          id="coin-recipient-name"
+                          value={recipientName}
+                          onChange={(event) => setRecipientName(event.target.value)}
+                          minLength={2}
+                          maxLength={100}
+                          autoComplete="name"
+                          required
+                        />
+                        <button className="submit-button" type="submit" disabled={coinReceiptBusy}>
+                          {coinReceiptBusy ? 'Signing receipt…' : 'Confirm coin receipt'}
+                        </button>
+                      </form>
+                    </>
+                  )}
+                </section>
+              )}
               <div className="action-disclaimer"><ShieldAlert size={14} /><span>Transactions are irreversible. Verify the token, amount, and contract address before approving.</span></div>
             </div>
           </aside>

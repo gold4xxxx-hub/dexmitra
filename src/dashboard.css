@@ -1337,6 +1337,22 @@
 
 /* Action Form */
 .action-form { display: flex; flex-direction: column; gap: 14px; margin-top: 4px; }
+.coin-hold-notice,
+.coin-hold-error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  color: #fbbf24;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.coin-hold-error {
+  border-color: rgba(248, 113, 113, 0.3);
+  background: rgba(248, 113, 113, 0.08);
+  color: #fca5a5;
+}
 
 .field-label {
   margin: 0 0 6px;
@@ -1393,7 +1409,8 @@
 }
 
 .action-form input,
-.action-form select {
+.action-form select,
+.action-form textarea {
   width: 100%;
   min-width: 0;
   height: 46px;
@@ -1408,11 +1425,18 @@
   transition: all 0.15s ease;
 }
 .action-form input:focus,
-.action-form select:focus {
+.action-form select:focus,
+.action-form textarea:focus {
   border-color: var(--brand);
   box-shadow: var(--shadow-focus);
 }
 .action-form input::placeholder { color: var(--muted); }
+.action-form textarea {
+  min-height: 72px;
+  padding: 12px 14px;
+  resize: vertical;
+}
+.action-form textarea::placeholder { color: var(--muted); }
 
 .amount-wrap {
   position: relative;
@@ -2690,7 +2714,8 @@
 }
 
 .secured-user-field input,
-.secured-user-field select {
+.secured-user-field select,
+.secured-user-field textarea {
   width: 100%;
   min-width: 0;
 }
@@ -2698,6 +2723,16 @@
 .secured-user-field input[type="file"] {
   padding: 8px;
   font-size: 11px;
+}
+.secured-user-field textarea {
+  min-height: 66px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0B1410;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
 }
 
 .secured-user-feedback {
@@ -2784,6 +2819,76 @@
   color: var(--brand);
 }
 
+.coin-handover-admin {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.coin-handover-admin p,
+.coin-handover-card p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.coin-handover-admin .submit-button,
+.coin-handover-form .submit-button {
+  width: 100%;
+}
+
+.coin-handover-card {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid rgba(16, 185, 129, 0.26);
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.coin-handover-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.coin-handover-heading h3 {
+  margin: 0;
+  color: var(--ink);
+  font: 700 14px/1.4 var(--display);
+}
+
+.coin-handover-form {
+  display: grid;
+  gap: 10px;
+}
+
+.coin-handover-form input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: 0;
+  background: #0B1410;
+  color: var(--ink);
+  font: 12px var(--display);
+}
+
+.coin-handover-form input:focus {
+  border-color: var(--brand);
+  box-shadow: var(--shadow-focus);
+}
+
+.coin-handover-confirmed { color: #34d399 !important; }
+.coin-handover-error { color: #fca5a5 !important; }
+
 @media (max-width: 520px) {
   .admin-page-button {
     padding: 0 8px;
@@ -2835,6 +2940,47 @@
   gap: 5px;
 }
 
+.secured-user-coin-group {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(18, 31, 25, 0.55);
+}
+
+.secured-user-coin-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.secured-user-coin-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.secured-user-coin-toggle input {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+.secured-user-coin-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
 .secured-user-registration-fields input[type="file"] {
   padding: 8px;
   font-size: 10px;
@@ -2846,6 +2992,10 @@
 
 @media (max-width: 520px) {
   .secured-user-registration-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .secured-user-coin-fields {
     grid-template-columns: minmax(0, 1fr);
   }
 }

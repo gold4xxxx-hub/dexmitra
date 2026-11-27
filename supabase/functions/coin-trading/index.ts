@@ -55,6 +55,26 @@ function validDecimal(value: string, precision: number, scale: number) {
   return wholeDigits.length <= precision - scale && fraction.length <= scale
 }
 
+async function activeInvestmentCoinHold(supabase: SupabaseClient, wallet: string) {
+  const { data: hold, error } = await supabase
+    .from('secured_user_investment_coin_holds')
+    .select('hold_until')
+    .eq('wallet_address', wallet)
+    .gt('hold_until', new Date().toISOString())
+    .order('hold_until', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) return { error: 'Could not verify the investment coin hold.', status: 502 }
+  if (hold) {
+    return {
+      error: `Gold and silver coin trading are locked until ${hold.hold_until}.`,
+      status: 423,
+    }
+  }
+  return null
+}
+
 async function authenticate(
   supabase: SupabaseClient,
   wallet: string,
@@ -113,6 +133,9 @@ async function handleBuyCoin(supabase: SupabaseClient, payload: ApiPayload) {
   if (!validDecimal(weightGrams, 18, 3)) return { error: 'Invalid weight', status: 400 }
   if (!validDecimal(pricePerGram, 20, 6)) return { error: 'Invalid price per gram', status: 400 }
   if (!validDecimal(totalPrice, 20, 6)) return { error: 'Invalid total price', status: 400 }
+
+  const hold = await activeInvestmentCoinHold(supabase, wallet)
+  if (hold) return hold
 
   const { data: securedUser, error: securedUserError } = await supabase
     .from('secured_users')
@@ -195,6 +218,9 @@ async function handleSellCoin(supabase: SupabaseClient, payload: ApiPayload) {
   if (!validDecimal(weightGrams, 18, 3)) return { error: 'Invalid weight', status: 400 }
   if (!validDecimal(pricePerGram, 20, 6)) return { error: 'Invalid price per gram', status: 400 }
   if (!validDecimal(totalPrice, 20, 6)) return { error: 'Invalid total price', status: 400 }
+
+  const hold = await activeInvestmentCoinHold(supabase, wallet)
+  if (hold) return hold
 
   const { data: balance, error: balanceError } = await supabase
     .from('user_coin_balances')

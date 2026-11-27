@@ -13,16 +13,18 @@ The app reads contract state from the BNB Smart Chain public RPC. A browser wall
 
 ## Secured-user storage
 
-The 2x registration form stores its details and ID document through the `secured-users` Supabase Edge Function. The browser only uses the Supabase project URL and publishable key; never put a service-role key in the frontend or commit it to the repository. ID documents use a private Storage bucket, and only the configured contract-owner wallet can retrieve short-lived file links.
+The 2x registration form collects the user's name, mobile, address, Aadhaar number and both Aadhaar images, upline details, and separate quantity and weight-per-coin for each selected coin type. Users can select gold, silver, or both. Gold weights are 1, 2, 5, 10, 20, 50, or 100 g/coin at ₹18,000/g; silver weights are 40, 80, or 200 g/coin at ₹250/g. Total value is calculated as quantity × weight per coin × rate. The `secured-users` Supabase Edge Function stores the record and private Aadhaar images; serial numbers are generated automatically. The browser only uses the Supabase project URL and publishable key; never put a service-role key in the frontend or commit it to the repository. Only the configured contract-owner wallet can retrieve short-lived image links.
 
 1. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
-2. Link this project to Supabase and apply the migration:
+2. Link this project to Supabase and apply the migrations:
 
    ```sh
    supabase login
    supabase link --project-ref YOUR_PROJECT_REF
    supabase db push
    ```
+
+   This includes `20261120000000_2x_registration_details.sql` for 2x user/Aadhaar details and the generated serial number, `20261120010000_2x_dual_coin_holdings.sql` for independent gold and silver holdings, `20261120020000_2x_coin_unit_pricing.sql` for per-gram unit prices and calculated totals, `20261120030000_2x_per_coin_weight.sql` for weight per coin, `20261120040000_2x_investment_coin_holds.sql` for 30-day holds after confirmed 2x investments, and `20261120050000_2x_coin_handovers.sql` for management authorization and recipient receipt confirmation.
 
 3. Configure the Edge Function secrets with the current contract owner and exact website origins:
 
@@ -39,6 +41,10 @@ The 2x registration form stores its details and ID document through the `secured
 For local Edge Function testing, copy `supabase/functions/.env.example` to `supabase/functions/.env` and fill it with local Supabase values. This file is ignored by Git; never expose or commit the service-role key.
 
 The function verifies one-time wallet signatures for submissions and admin reads. The migration denies direct table access to browser roles and creates a private ID-document bucket. Registration for the 2x plan remains blocked until a secured-user record is successfully saved for the connected wallet. The contract itself does not enforce this requirement, so direct contract calls can bypass the dashboard gate.
+
+After a confirmed investment by a 2x user, the app verifies the BNB Smart Chain transaction and stores an idempotent hold through 30 days after its block time. The `coin-trading` Edge Function checks this hold before either buying or selling gold or silver. Deploy both `secured-users` and `coin-trading`; this protects trading through the app and its Edge Function, not direct actions outside that system.
+
+The contract owner can authorize one combined handover of a user's registered coins at any time from the secured-users page. The connected user then enters their recipient name and signs a wallet message to confirm receipt. This receipt does not cancel the separate 30-day trading hold.
 
 ## Verify and build
 
