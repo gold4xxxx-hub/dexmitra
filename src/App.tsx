@@ -246,6 +246,10 @@ function App() {
   const [securedUsers, setSecuredUsers] = useState<SecuredUserRecord[]>([])
   const [securedUsersLoading, setSecuredUsersLoading] = useState(false)
   const [securedUsersRefresh, setSecuredUsersRefresh] = useState(0)
+  const [securedUserBlockedStatus, setSecuredUserBlockedStatus] = useState<Record<string, boolean | null>>({})
+  const [securedUserBlockedError, setSecuredUserBlockedError] = useState('')
+  const [securedUserAccessBusyWallet, setSecuredUserAccessBusyWallet] = useState<string | null>(null)
+  const [securedUserNotice, setSecuredUserNotice] = useState('')
   const [securedUserSaveBusy, setSecuredUserSaveBusy] = useState(false)
   const [securedUserRecordId, setSecuredUserRecordId] = useState<string | null>(null)
   const [securedUserRecordWallet, setSecuredUserRecordWallet] = useState<Address | null>(null)
@@ -603,6 +607,40 @@ function App() {
     }
   }
 
+  async function setSecuredUserHold(targetWallet: string, blocked: boolean) {
+    if (!account || !isContractOwner) {
+      setSecuredUserError('Connect the current contract owner wallet to change user access.')
+      return
+    }
+
+    setSecuredUserAccessBusyWallet(targetWallet)
+    setSecuredUserError('')
+    setSecuredUserBlockedError('')
+    setSecuredUserNotice('')
+    try {
+      const client = await walletClient()
+      const hash = await client.writeContract({
+        address: CONTRACT_ADDRESS,
+        abi: contractAbi,
+        functionName: 'setBlocked',
+        args: [getAddress(targetWallet), blocked],
+      })
+      const receipt = await publicClient.waitForTransactionReceipt({ hash })
+      if (receipt.status !== 'success') throw new Error('The access change transaction failed on BNB Smart Chain.')
+
+      setSecuredUserBlockedStatus((current) => ({
+        ...current,
+        [targetWallet.toLowerCase()]: blocked,
+      }))
+      const record = securedUsers.find((item) => item.walletAddress.toLowerCase() === targetWallet.toLowerCase())
+      setSecuredUserNotice(`${record?.name || shortAddress(targetWallet)} is ${blocked ? 'held' : 'unheld'}. This status applies to contract actions and app coin trading.`)
+    } catch (accessError) {
+      setSecuredUserError(readableError(accessError))
+    } finally {
+      setSecuredUserAccessBusyWallet(null)
+    }
+  }
+
   async function submitCoinReceipt(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!account) return
@@ -946,6 +984,47 @@ function App() {
     return () => { active = false }
   }, [adminPage, account, isContractOwner, securedUsersRefresh])
 
+  useEffect(() => {
+    if (adminPage !== 'secured-users' || !isContractOwner || securedUsers.length === 0) return
+    let active = true
+
+    void (async () => {
+      const statuses: Record<string, boolean | null> = {}
+      try {
+        for (let offset = 0; offset < securedUsers.length; offset += 20) {
+          const batch = securedUsers.slice(offset, offset + 20)
+          const results = await publicClient.multicall({
+            contracts: batch.map((record) => ({
+              address: CONTRACT_ADDRESS,
+              abi: contractAbi,
+              functionName: 'getUserSummary' as const,
+              args: [getAddress(record.walletAddress)] as const,
+            })),
+            allowFailure: true,
+          })
+          results.forEach((result, index) => {
+            const wallet = batch[index].walletAddress.toLowerCase()
+            statuses[wallet] = result.status === 'success'
+              ? result.result.blocked
+              : null
+          })
+        }
+        if (active) {
+          setSecuredUserBlockedStatus((current) => ({ ...current, ...statuses }))
+          setSecuredUserBlockedError('')
+        }
+      } catch (accessError) {
+        if (active) {
+          for (const record of securedUsers) statuses[record.walletAddress.toLowerCase()] = null
+          setSecuredUserBlockedStatus((current) => ({ ...current, ...statuses }))
+          setSecuredUserBlockedError(`Could not load on-chain user access status: ${readableError(accessError)}`)
+        }
+      }
+    })()
+
+    return () => { active = false }
+  }, [adminPage, isContractOwner, securedUsers])
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -1012,6 +1091,8 @@ function App() {
           </div>
 
           {securedUserError && <p className="admin-error" role="alert">{securedUserError}</p>}
+          {securedUserBlockedError && <p className="admin-error" role="alert">{securedUserBlockedError}</p>}
+          {securedUserNotice && <p className="admin-notice" role="status">{securedUserNotice}</p>}
           {securedUsersLoading ? (
             <p className="secured-user-empty">Loading secured-user records…</p>
           ) : securedUsers.length === 0 ? (
@@ -1055,6 +1136,36 @@ function App() {
                     <div><dt>Upline</dt><dd>{record.referrerName}<br />{record.referrerMobileNumber}<br />{record.referrerAddress}</dd></div>
                     <div><dt>Added</dt><dd>{new Date(record.createdAt).toLocaleString()}</dd></div>
                   </dl>
+                  <div className="secured-user-access">
+                    <p>
+                      Contract and app trading access:{' '}
+                      {securedUserBlockedStatus[record.walletAddress.toLowerCase()] === true
+                        ? 'Held'
+                        : securedUserBlockedStatus[record.walletAddress.toLowerCase()] === false
+                          ? 'Active'
+                          : securedUserBlockedStatus[record.walletAddress.toLowerCase()] === null
+                            ? 'Status unavailable'
+                            : 'Checking…'}
+                    </p>
+                    <div className="secured-user-access-actions">
+                      <button
+                        className="submit-button"
+                        type="button"
+                        disabled={Boolean(securedUserAccessBusyWallet) || securedUserBlockedStatus[record.walletAddress.toLowerCase()] === true}
+                        onClick={() => void setSecuredUserHold(record.walletAddress, true)}
+                      >
+                        {securedUserAccessBusyWallet?.toLowerCase() === record.walletAddress.toLowerCase() ? 'Updating…' : 'Hold user'}
+                      </button>
+                      <button
+                        className="submit-button"
+                        type="button"
+                        disabled={Boolean(securedUserAccessBusyWallet) || securedUserBlockedStatus[record.walletAddress.toLowerCase()] === false}
+                        onClick={() => void setSecuredUserHold(record.walletAddress, false)}
+                      >
+                        {securedUserAccessBusyWallet?.toLowerCase() === record.walletAddress.toLowerCase() ? 'Updating…' : 'Unhold user'}
+                      </button>
+                    </div>
+                  </div>
                   <div className="coin-handover-admin">
                     <p>You may authorize one combined handover of this user's registered coins at any time. This does not cancel the 30-day trading hold.</p>
                     <button

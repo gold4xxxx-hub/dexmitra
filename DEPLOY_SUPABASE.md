@@ -98,6 +98,7 @@ http://localhost:5173,https://your-production-domain.com
 - **Private Storage**: ID documents are stored in a private bucket. Only the Edge Function can upload; only signed URLs (60-second expiry) allow viewing.
 - **Wallet Signatures**: All form submissions and admin reads require Ethereum message signatures verified server-side.
 - **30-day coin hold**: `secured-users` verifies confirmed investment transactions on BNB Smart Chain; `coin-trading` blocks app-based gold and silver buys and sells through 30 days after the investment block time.
+- **Admin hold/unhold**: The contract owner's per-user controls write the contract's `blocked` status. This blocks contract actions, and the `coin-trading` Edge Function checks that same on-chain status before app-based coin buys and sells. Redeploy `coin-trading` when its source changes; no new migration is needed. If BNB Chain access status cannot be verified, trades are rejected.
 - **Coin handover**: The configured admin/contract-owner wallet authorizes one combined handover of a user's registered coins. The user signs a confirmation with their recipient name; this does not remove any active trading hold.
 
 ---

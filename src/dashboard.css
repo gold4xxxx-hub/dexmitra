@@ -1644,6 +1644,13 @@
   line-height: 1.5;
 }
 
+.admin-notice {
+  margin: 0;
+  color: #86efac;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 @media (max-width: 959px) {
   .admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -2817,6 +2824,33 @@
   align-items: center;
   gap: 5px;
   color: var(--brand);
+}
+
+.secured-user-access {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.secured-user-access p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.secured-user-access-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.secured-user-access-actions .submit-button {
+  min-height: 42px;
+  padding: 8px 12px;
+  font-size: 12px;
 }
 
 .coin-handover-admin {

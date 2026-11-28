@@ -1,9 +1,61 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { getAddress, isAddress, verifyMessage, type Hex } from 'npm:viem@2.57.16'
+import {
+  createPublicClient,
+  fallback,
+  getAddress,
+  http,
+  isAddress,
+  verifyMessage,
+  type Hex,
+} from 'npm:viem@2.57.16'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 const adminWallet = Deno.env.get('SECURED_USERS_ADMIN_WALLET')?.toLowerCase()
+const contractAddress = '0x47be6b78dC569764d474515e177109Ba67D3c123'
+const userSummaryAbi = [{
+  type: 'function',
+  name: 'getUserSummary',
+  stateMutability: 'view',
+  inputs: [{ name: 'user', type: 'address' }],
+  outputs: [{
+    name: 's',
+    type: 'tuple',
+    components: [
+      { name: 'referrer', type: 'address' },
+      { name: 'joinedAt', type: 'uint64' },
+      { name: 'plan', type: 'uint8' },
+      { name: 'registered', type: 'bool' },
+      { name: 'blocked', type: 'bool' },
+      { name: 'directCount', type: 'uint256' },
+      { name: 'totalInvested', type: 'uint256' },
+      { name: 'activeInvested', type: 'uint256' },
+      { name: 'totalEarned', type: 'uint256' },
+      { name: 'capEarned', type: 'uint256' },
+      { name: 'withdrawable', type: 'uint256' },
+      { name: 'lastWithdraw', type: 'uint256' },
+      { name: 'nextWithdrawAt', type: 'uint256' },
+      { name: 'directEarned', type: 'uint256' },
+      { name: 'levelEarned', type: 'uint256' },
+      { name: 'totalWithdrawn', type: 'uint256' },
+      { name: 'totalReinvested', type: 'uint256' },
+      { name: 'totalReinvestFees', type: 'uint256' },
+      { name: 'lastWithdrawAmount', type: 'uint256' },
+      { name: 'lastReinvestAmount', type: 'uint256' },
+      { name: 'lastReinvestAt', type: 'uint256' },
+      { name: 'incomeCap', type: 'uint256' },
+      { name: 'remainingToEarn', type: 'uint256' },
+      { name: 'activeInvestments', type: 'uint256' },
+      { name: 'pendingRoi', type: 'uint256' },
+    ],
+  }],
+}] as const
+const bscClient = createPublicClient({
+  transport: fallback([
+    http('https://bsc-dataseed.binance.org/', { retryCount: 0 }),
+    http('https://bsc-rpc.publicnode.com', { retryCount: 0 }),
+  ]),
+})
 const allowedOrigins = (Deno.env.get('SECURED_USERS_ALLOWED_ORIGINS') ?? '')
   .split(',')
   .map((origin) => origin.trim())
@@ -75,6 +127,36 @@ async function activeInvestmentCoinHold(supabase: SupabaseClient, wallet: string
   return null
 }
 
+async function contractUserIsBlocked(wallet: string) {
+  try {
+    if (await bscClient.getChainId() !== 56) {
+      return { error: 'Could not verify the BNB Smart Chain user access status.', status: 502 }
+    }
+    const summary = await bscClient.readContract({
+      address: getAddress(contractAddress),
+      abi: userSummaryAbi,
+      functionName: 'getUserSummary',
+      args: [getAddress(wallet)],
+    })
+    return { blocked: summary.blocked }
+  } catch (accessError) {
+    console.error('Could not verify on-chain user access:', accessError instanceof Error ? accessError.message : 'Unexpected error')
+    return { error: 'Could not verify the on-chain user access status.', status: 502 }
+  }
+}
+
+async function userTradingHold(supabase: SupabaseClient, wallet: string) {
+  const access = await contractUserIsBlocked(wallet)
+  if ('error' in access) return access
+  if (access.blocked) {
+    return {
+      error: 'This user is held by management. Contract actions and coin trading are disabled.',
+      status: 423,
+    }
+  }
+  return activeInvestmentCoinHold(supabase, wallet)
+}
+
 async function authenticate(
   supabase: SupabaseClient,
   wallet: string,
@@ -134,7 +216,7 @@ async function handleBuyCoin(supabase: SupabaseClient, payload: ApiPayload) {
   if (!validDecimal(pricePerGram, 20, 6)) return { error: 'Invalid price per gram', status: 400 }
   if (!validDecimal(totalPrice, 20, 6)) return { error: 'Invalid total price', status: 400 }
 
-  const hold = await activeInvestmentCoinHold(supabase, wallet)
+  const hold = await userTradingHold(supabase, wallet)
   if (hold) return hold
 
   const { data: securedUser, error: securedUserError } = await supabase
@@ -219,7 +301,7 @@ async function handleSellCoin(supabase: SupabaseClient, payload: ApiPayload) {
   if (!validDecimal(pricePerGram, 20, 6)) return { error: 'Invalid price per gram', status: 400 }
   if (!validDecimal(totalPrice, 20, 6)) return { error: 'Invalid total price', status: 400 }
 
-  const hold = await activeInvestmentCoinHold(supabase, wallet)
+  const hold = await userTradingHold(supabase, wallet)
   if (hold) return hold
 
   const { data: balance, error: balanceError } = await supabase

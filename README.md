@@ -44,6 +44,8 @@ The function verifies one-time wallet signatures for submissions and admin reads
 
 After a confirmed investment by a 2x user, the app verifies the BNB Smart Chain transaction and stores an idempotent hold through 30 days after its block time. The `coin-trading` Edge Function checks this hold before either buying or selling gold or silver. Deploy both `secured-users` and `coin-trading`; this protects trading through the app and its Edge Function, not direct actions outside that system.
 
+The contract owner can also hold or unhold a user inline from the secured-users page. The contract's `blocked` status is the source of truth: it blocks contract actions, and the `coin-trading` Edge Function checks the same status before app-based coin buys and sells. Redeploy `coin-trading` after updating its source. If BNB Chain access status cannot be verified, the function rejects the trade rather than allowing it through.
+
 The contract owner can authorize one combined handover of a user's registered coins at any time from the secured-users page. The connected user then enters their recipient name and signs a wallet message to confirm receipt. This receipt does not cancel the separate 30-day trading hold.
 
 ## Verify and build
