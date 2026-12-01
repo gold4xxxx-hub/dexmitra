@@ -67,7 +67,7 @@ You should get a JSON response with a `nonce` and `message` for wallet signing.
 
 For local development, copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
-For GitHub Pages, add those same names under **Repository Settings → Secrets and variables → Actions** as repository variables or Actions secrets. The Pages workflow passes them to the production build and fails if either is missing. Vite embeds `VITE_` variables in the browser bundle, so use only the Supabase publishable key here—never a service-role key.
+For GitHub Pages, add those same names as repository variables/secrets under **Settings → Secrets and variables → Actions**, or as variables/secrets in the **`github-pages` Environment**. The build job uses that environment and passes the values to the production build; it fails if either is missing. Vite embeds `VITE_` variables in the browser bundle, so use only the Supabase publishable key here—never a service-role key.
 
 ## Step 6: Add Production URL to Allowed Origins
 

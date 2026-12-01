@@ -57,7 +57,7 @@ npm run build
 
 ## Deploy with GitHub Pages
 
-Pushes to `main` run the workflow in `.github/workflows/pages.yml` and publish `dist/` to GitHub Pages. The repository must have GitHub Actions enabled for Pages builds and the `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` repository variables or Actions secrets configured. The local `.env.local` file is ignored by Git and is not available to GitHub Actions; the workflow injects the configured values at build time. These `VITE_` values are included in the public browser bundle, so never use a service-role key.
+Pushes to `main` run the workflow in `.github/workflows/pages.yml` and publish `dist/` to GitHub Pages. The repository must have GitHub Actions enabled for Pages builds and the `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` configured as repository variables/secrets or in the `github-pages` Environment. The local `.env.local` file is ignored by Git and is not available to GitHub Actions; the workflow injects the configured values at build time. These `VITE_` values are included in the public browser bundle, so never use a service-role key.
 
 The custom domain is `dexmitra.com`. In Hostinger hPanel, set the apex A records to GitHub Pages' published IPs (`185.199.108.153`, `185.199.109.153`, `185.199.110.153`, and `185.199.111.153`). Optionally point `www` to `gold4xxxx-hub.github.io` with a CNAME record. Remove conflicting A/AAAA records, then allow time for DNS propagation. GitHub Pages can issue HTTPS after DNS checks pass.
 
