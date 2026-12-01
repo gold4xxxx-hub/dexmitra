@@ -33,10 +33,13 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
+          VITE_SUPABASE_URL="${VITE_SUPABASE_URL:-$(sed -n 's/^VITE_SUPABASE_URL=//p' .env.example | head -n 1)}"
+          VITE_SUPABASE_PUBLISHABLE_KEY="${VITE_SUPABASE_PUBLISHABLE_KEY:-$(sed -n 's/^VITE_SUPABASE_PUBLISHABLE_KEY=//p' .env.example | head -n 1)}"
           if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_PUBLISHABLE_KEY" ]; then
-            echo "::error::Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in GitHub Actions variables or secrets."
+            echo "::error::Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in GitHub Actions variables or secrets, or configure them in .env.example."
             exit 1
           fi
+          export VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY
           npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
