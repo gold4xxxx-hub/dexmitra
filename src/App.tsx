@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  ArrowLeftRight,
   ArrowDownLeft,
   ArrowUpRight,
   BadgeAlert,
@@ -1048,6 +1049,15 @@ function App() {
           <span>dexmitra<span className="brand-period">.</span></span>
         </a>
         <div className="topbar-right">
+          <a
+            className="admin-page-button"
+            href="https://pancakeswap.finance/swap"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open PancakeSwap"
+          >
+            <ArrowLeftRight size={14} /> Swap
+          </a>
           {isContractOwner && (
             <button
               className="admin-page-button"
@@ -1061,7 +1071,7 @@ function App() {
                 setAdminPage(openingRecords ? 'secured-users' : 'dashboard')
               }}
             >
-              {adminPage === 'secured-users' ? 'Dashboard' : 'Secured users'}
+              {adminPage === 'secured-users' ? 'Dashboard' : 'Special user'}
             </button>
           )}
           <a className="network-pill" href="https://bscscan.com" target="_blank" rel="noreferrer">
