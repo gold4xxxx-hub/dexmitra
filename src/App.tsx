@@ -248,7 +248,8 @@ function App() {
   const [adminPlanMultiplier, setAdminPlanMultiplier] = useState('')
   const [adminUpgradeDirects, setAdminUpgradeDirects] = useState('')
   const [adminBusy, setAdminBusy] = useState(false)
-  const [adminPage, setAdminPage] = useState<'dashboard' | 'secured-users' | 'vip'>('dashboard')
+  const [adminPage, setAdminPage] = useState<'dashboard' | 'secured-users'>('dashboard')
+  const [vipPanelOpen, setVipPanelOpen] = useState(false)
   const [securedUsers, setSecuredUsers] = useState<SecuredUserRecord[]>([])
   const [securedUsersLoading, setSecuredUsersLoading] = useState(false)
   const [securedUsersRefresh, setSecuredUsersRefresh] = useState(0)
@@ -1064,8 +1065,11 @@ function App() {
               className="admin-page-button"
               type="button"
               aria-label="VIP"
-              aria-pressed={adminPage === 'vip'}
-              onClick={() => setAdminPage((page) => page === 'vip' ? 'dashboard' : 'vip')}
+              aria-pressed={vipPanelOpen}
+              onClick={() => {
+                setAdminPage('dashboard')
+                setVipPanelOpen((open) => !open)
+              }}
             >
               VIP
             </button>
@@ -1080,6 +1084,7 @@ function App() {
                     setSecuredUserError('')
                   }
                   setAdminPage(openingRecords ? 'secured-users' : 'dashboard')
+                  setVipPanelOpen(false)
                 }}
               >
                 {adminPage === 'secured-users' ? 'Dashboard' : 'Special user'}
@@ -1099,11 +1104,7 @@ function App() {
         </div>
       </header>
 
-      {adminPage === 'vip' ? (
-        <main className="main-content vip-contract-page">
-          <VipContractPanel account={account} />
-        </main>
-      ) : isContractOwner && adminPage === 'secured-users' ? (
+      {isContractOwner && adminPage === 'secured-users' ? (
         <main className="main-content secured-users-page">
           <div className="page-heading">
             <div>
@@ -1229,6 +1230,11 @@ function App() {
         </main>
       ) : (
       <main id="top" className="main-content">
+        {vipPanelOpen && (
+          <div className="vip-dashboard-panel">
+            <VipContractPanel account={account} />
+          </div>
+        )}
         <div className="page-heading">
           <div>
             <p className="eyebrow">ACCOUNT CONSOLE <span>·</span> BSC MAINNET</p>

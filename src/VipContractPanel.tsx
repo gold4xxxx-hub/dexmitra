@@ -7,6 +7,7 @@ import {
   getAddress,
   http,
   parseUnits,
+  formatUnits,
   type Abi,
   type AbiFunction,
   type Address,
@@ -17,6 +18,20 @@ import { VIP_CONTRACT_ADDRESS, vipContractAbi } from './vipContract'
 
 type VipAction = 'register' | 'invest' | 'reinvest' | 'withdraw'
 type VipToken = 'gc' | 'stable'
+const balanceOfAbi = [
+  {
+    type: 'function',
+    name: 'balanceOf',
+    stateMutability: 'view',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+] as const satisfies Abi
+type VipBalances = {
+  bnb: string
+  gc: string
+  stable: string
+}
 type VipInput = {
   name: string
   type: string
@@ -95,6 +110,8 @@ export function VipContractPanel({ account }: { account: Address | null }) {
   const [actionResult, setActionResult] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
+  const [contractBalances, setContractBalances] = useState<VipBalances | null>(null)
+  const [balanceError, setBalanceError] = useState('')
   const [vipSuperAdmin, setVipSuperAdmin] = useState<Address | null>(null)
   const [adminLookupError, setAdminLookupError] = useState('')
   const [functionName, setFunctionName] = useState<string>(vipFunctions[0].name)
@@ -120,6 +137,66 @@ export function VipContractPanel({ account }: { account: Address | null }) {
     }).catch((caught) => {
       if (active) setAdminLookupError(readableError(caught))
     })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+
+    void (async () => {
+      try {
+        const [gcAddress, stableAddress] = await Promise.all([
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'gcToken',
+          }),
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'stableToken',
+          }),
+        ])
+        const [bnbBalance, gcDecimals, stableDecimals, gcBalance, stableBalance] = await Promise.all([
+          publicClient.getBalance({ address: VIP_CONTRACT_ADDRESS }),
+          publicClient.readContract({
+            address: gcAddress as Address,
+            abi: erc20Abi,
+            functionName: 'decimals',
+          }),
+          publicClient.readContract({
+            address: stableAddress as Address,
+            abi: erc20Abi,
+            functionName: 'decimals',
+          }),
+          publicClient.readContract({
+            address: gcAddress as Address,
+            abi: balanceOfAbi,
+            functionName: 'balanceOf',
+            args: [VIP_CONTRACT_ADDRESS],
+          }),
+          publicClient.readContract({
+            address: stableAddress as Address,
+            abi: balanceOfAbi,
+            functionName: 'balanceOf',
+            args: [VIP_CONTRACT_ADDRESS],
+          }),
+        ])
+
+        if (active) {
+          setContractBalances({
+            bnb: formatUnits(bnbBalance, 18),
+            gc: formatUnits(gcBalance as unknown as bigint, Number(gcDecimals)),
+            stable: formatUnits(stableBalance as unknown as bigint, Number(stableDecimals)),
+          })
+        }
+      } catch (caught) {
+        if (active) setBalanceError(readableError(caught))
+      }
+    })()
 
     return () => {
       active = false
@@ -302,6 +379,26 @@ export function VipContractPanel({ account }: { account: Address | null }) {
       </div>
 
       <div className="vip-contract-card">
+        <div className="vip-contract-summary">
+          <div>
+            <p className="eyebrow">CONTRACT ADDRESS</p>
+            <a
+              href={`https://bscscan.com/address/${VIP_CONTRACT_ADDRESS}`}
+              target="_blank"
+              rel="noreferrer"
+              className="vip-contract-address"
+            >
+              {VIP_CONTRACT_ADDRESS}
+            </a>
+          </div>
+          <div className="vip-contract-balances">
+            <div><span>BNB</span><strong>{contractBalances?.bnb ?? 'Loading…'}</strong></div>
+            <div><span>GC</span><strong>{contractBalances?.gc ?? 'Loading…'}</strong></div>
+            <div><span>Stable</span><strong>{contractBalances?.stable ?? 'Loading…'}</strong></div>
+          </div>
+          {balanceError && <p className="vip-contract-error" role="alert">{balanceError}</p>}
+        </div>
+
         <div className="vip-user-actions">
           <p className="eyebrow">USER ACTIONS</p>
           <div className="vip-action-tabs">
