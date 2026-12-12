@@ -161,15 +161,6 @@
   color: var(--ink);
 }
 
-.vip-function-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--muted);
-  font: 500 11px var(--mono);
-}
-
 .vip-contract-error {
   margin: 0;
   color: #fca5a5;
