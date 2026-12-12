@@ -4,6 +4,7 @@ import {
   createWalletClient,
   custom,
   fallback,
+  getAddress,
   http,
   type Abi,
   type AbiFunction,
@@ -44,6 +45,9 @@ function parseInput(value: string, input: VipInput): unknown {
   if (arrayMatch) {
     const parsed = JSON.parse(value) as unknown
     if (!Array.isArray(parsed)) throw new Error(`${input.name || input.type} must be a JSON array.`)
+    if (arrayMatch[2] && parsed.length !== Number(arrayMatch[2])) {
+      throw new Error(`${input.name || input.type} must contain exactly ${arrayMatch[2]} items.`)
+    }
     const elementInput = { ...input, type: arrayMatch[1] } as VipInput
     return parsed.map((item) => parseInput(JSON.stringify(item), elementInput))
   }
@@ -63,7 +67,12 @@ function parseInput(value: string, input: VipInput): unknown {
     })
   }
 
-  if (input.type === 'bool') return value.toLowerCase() === 'true'
+  if (input.type === 'address') return getAddress(value)
+  if (input.type === 'bool') {
+    if (value.toLowerCase() === 'true') return true
+    if (value.toLowerCase() === 'false') return false
+    throw new Error(`${input.name || input.type} must be true or false.`)
+  }
   if (input.type.startsWith('uint') || input.type.startsWith('int')) return BigInt(value)
   return value
 }
@@ -78,7 +87,7 @@ function stringifyResult(value: unknown) {
 
 export function VipContractPanel({ account }: { account: Address | null }) {
   const [functionName, setFunctionName] = useState<string>(vipFunctions[0].name)
-  const [inputValues, setInputValues] = useState<Record<string, string>>({})
+  const [inputValues, setInputValues] = useState<Record<number, string>>({})
   const [result, setResult] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -100,10 +109,10 @@ export function VipContractPanel({ account }: { account: Address | null }) {
     setResult('')
 
     try {
-      const args = selectedFunction.inputs.map((input) => {
-        const value = inputValues[input.name]
+      const args = selectedFunction.inputs.map((input, index) => {
+        const value = inputValues[index]
         if (value === undefined || value.trim() === '') {
-          throw new Error(`Enter a value for ${input.name || input.type}.`)
+          throw new Error(`Enter a value for ${input.name || `arg${index + 1}`}.`)
         }
         return parseInput(value, input)
       })
@@ -176,14 +185,14 @@ export function VipContractPanel({ account }: { account: Address | null }) {
         </div>
 
         <form onSubmit={(event) => void execute(event)} className="vip-contract-form">
-          {selectedFunction.inputs.map((input) => (
-            <label className="vip-contract-field" key={input.name || input.type}>
-              <span>{input.name || input.type} ({input.type})</span>
+          {selectedFunction.inputs.map((input, index) => (
+            <label className="vip-contract-field" key={`${input.type}-${index}`}>
+              <span>{input.name || `arg${index + 1}`} ({input.type})</span>
               <input
-                value={inputValues[input.name] ?? ''}
+                value={inputValues[index] ?? ''}
                 onChange={(event) => setInputValues((current) => ({
                   ...current,
-                  [input.name]: event.target.value,
+                  [index]: event.target.value,
                 }))}
                 placeholder={input.type.includes('tuple') ? 'JSON object' : input.type.includes('[]') ? 'JSON array' : input.type}
                 required
