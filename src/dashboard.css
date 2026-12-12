@@ -120,6 +120,22 @@
   border-bottom: 1px solid var(--line);
 }
 
+.vip-admin-functions {
+  display: grid;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.vip-function-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font: 500 11px var(--mono);
+}
+
 .vip-action-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
