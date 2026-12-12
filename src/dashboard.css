@@ -113,6 +113,35 @@
   gap: 12px;
 }
 
+.vip-user-actions {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.vip-action-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vip-action-tabs button {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #07110d;
+  color: var(--secondary);
+  font: 600 12px var(--display);
+}
+
+.vip-action-tabs button:hover,
+.vip-action-tabs button.selected {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
 .vip-contract-field {
   display: grid;
   gap: 7px;
@@ -158,6 +187,12 @@
   font: 500 11px/1.55 var(--mono);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+@media (max-width: 520px) {
+  .vip-action-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .network-pill,
