@@ -1059,6 +1059,9 @@ function App() {
             >
               <ArrowLeftRight size={14} /> Swap
             </a>
+            <button className="admin-page-button" type="button" aria-label="VIP">
+              VIP
+            </button>
             {isContractOwner && (
               <button
                 className="admin-page-button"
