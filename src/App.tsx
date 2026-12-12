@@ -149,6 +149,10 @@ function formatCooldown(seconds: number) {
   return parts.join(' ')
 }
 
+function isWithdrawalDateAllowed(date = new Date()) {
+  return date.getUTCDate() === 1
+}
+
 function readableError(error: unknown) {
   if (error instanceof Error) {
     const message = error.message
@@ -297,6 +301,7 @@ function App() {
   const [chartTab, setChartTab] = useState<'breakdown' | 'timeline'>('breakdown')
   const [copiedLink, setCopiedLink] = useState(false)
   const [withdrawCooldownRemaining, setWithdrawCooldownRemaining] = useState(0)
+  const [withdrawalDateAllowed, setWithdrawalDateAllowed] = useState(() => isWithdrawalDateAllowed())
   useEffect(() => {
     localStorage.setItem('dexmitra-token', tokenAddress)
   }, [tokenAddress])
@@ -524,6 +529,13 @@ function App() {
     const interval = setInterval(update, 1000)
     return () => clearInterval(interval)
   }, [summary?.nextWithdrawAt])
+
+  useEffect(() => {
+    const update = () => setWithdrawalDateAllowed(isWithdrawalDateAllowed())
+    update()
+    const interval = setInterval(update, 60_000)
+    return () => clearInterval(interval)
+  }, [])
 
   // Scroll-reveal: observe all .reveal-on-scroll elements
   useEffect(() => {
@@ -781,6 +793,9 @@ function App() {
     try {
       if (!account) throw new Error('Connect your wallet first.')
       if (!terms || terms.paused) throw new Error('Contract actions are currently unavailable.')
+      if (action === 'withdraw' && !isWithdrawalDateAllowed()) {
+        throw new Error('Withdrawals are available only on the first day of each UTC month.')
+      }
       requiresCoinHold = action === 'invest' && summary?.plan === terms.plans[0]
       if (action === 'register' && summary?.registered) throw new Error('This wallet is already registered.')
       if (action === 'register' && Number(plan) === terms.plans[0] &&
@@ -947,7 +962,7 @@ function App() {
     (action === 'register' && Boolean(summary?.registered)) ||
     (requiresSecuredUserDetails && (!securedUserFormValid || !securedUserRecordId || securedUserRecordWallet?.toLowerCase() !== account?.toLowerCase())) ||
     (action === 'upgrade' && !upgradeReady) ||
-    (action === 'withdraw' && withdrawCooldownRemaining > 0)
+    (action === 'withdraw' && (withdrawCooldownRemaining > 0 || !withdrawalDateAllowed))
   const isConfiguredAdmin = Boolean(account && account.toLowerCase() === ADMIN_WALLET_ADDRESS.toLowerCase())
   const isContractOwner = Boolean(account && contractOwner && account.toLowerCase() === contractOwner.toLowerCase())
   const isPendingContractOwner = Boolean(account && pendingContractOwner && account.toLowerCase() === pendingContractOwner.toLowerCase())
@@ -1237,9 +1252,18 @@ function App() {
                   abi: contractAbi,
                   functionName: terms?.paused ? 'unpause' : 'pause',
                 }))}>
-                  <h3>Contract availability</h3>
-                  <p className="admin-description">Current status: {terms?.paused ? 'Paused' : 'Active'}. Pausing blocks user transactions.</p>
-                  <button className="submit-button" type="submit" disabled={adminBusy || !terms}>{terms?.paused ? 'Unpause contract' : 'Pause contract'}</button>
+                  <h3>All-user hold</h3>
+                  <p className="admin-description">
+                    Current status: {terms?.paused ? 'Held' : 'Active'}. Holding pauses contract transactions for everyone.
+                    Unholding resumes access for users who are not individually held.
+                  </p>
+                  <button
+                    className={`submit-button ${terms?.paused ? 'unhold-all-users' : 'hold-all-users'}`}
+                    type="submit"
+                    disabled={adminBusy || !terms}
+                  >
+                    {terms?.paused ? 'Unhold all users' : 'Hold all users'}
+                  </button>
                 </form>
                 <div className="admin-grid">
                   <form className="admin-card admin-form" onSubmit={(event) => void submitAdminAction(event, async (client) => {
@@ -2275,10 +2299,17 @@ function App() {
                     {action === 'withdraw' && (
                       <>
                         <p className="form-hint">Available: {prettyAmount(summary?.withdrawable, unitDecimals)} contract units</p>
-                        <div className={`withdraw-cooldown ${withdrawCooldownRemaining <= 0 ? 'ready' : 'on-cooldown'}`}>
-                          <span className="withdraw-cooldown-label">{withdrawCooldownRemaining <= 0 ? '✓ Withdrawal available' : '⏳ Next withdrawal in'}</span>
+                        <div className={`withdraw-cooldown ${withdrawalDateAllowed ? withdrawCooldownRemaining <= 0 ? 'ready' : 'on-cooldown' : 'monthly-closed'}`}>
+                          <span className="withdraw-cooldown-label">
+                            {!withdrawalDateAllowed
+                              ? 'Withdrawals open on the 1st (UTC)'
+                              : withdrawCooldownRemaining <= 0
+                                ? '✓ Withdrawal available'
+                                : '⏳ Next withdrawal in'}
+                          </span>
                           {withdrawCooldownRemaining > 0 && <span className="withdraw-cooldown-timer">{formatCooldown(withdrawCooldownRemaining)}</span>}
                         </div>
+                        <p className="form-hint">Withdrawals are limited to the first day of each month (UTC).</p>
                       </>
                     )}
                     {action === 'reinvest' && <p className="form-hint">Reinvest amount uses the contract's {unitDecimals}-decimal internal unit.</p>}
