@@ -1049,31 +1049,33 @@ function App() {
           <span>dexmitra<span className="brand-period">.</span></span>
         </a>
         <div className="topbar-right">
-          <a
-            className="admin-page-button"
-            href="https://pancakeswap.finance/swap"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Open PancakeSwap"
-          >
-            <ArrowLeftRight size={14} /> Swap
-          </a>
-          {isContractOwner && (
-            <button
+          <div className="topbar-actions">
+            <a
               className="admin-page-button"
-              type="button"
-              onClick={() => {
-                const openingRecords = adminPage !== 'secured-users'
-                if (openingRecords) {
-                  setSecuredUsersLoading(true)
-                  setSecuredUserError('')
-                }
-                setAdminPage(openingRecords ? 'secured-users' : 'dashboard')
-              }}
+              href="https://pancakeswap.finance/swap"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Open PancakeSwap"
             >
-              {adminPage === 'secured-users' ? 'Dashboard' : 'Special user'}
-            </button>
-          )}
+              <ArrowLeftRight size={14} /> Swap
+            </a>
+            {isContractOwner && (
+              <button
+                className="admin-page-button"
+                type="button"
+                onClick={() => {
+                  const openingRecords = adminPage !== 'secured-users'
+                  if (openingRecords) {
+                    setSecuredUsersLoading(true)
+                    setSecuredUserError('')
+                  }
+                  setAdminPage(openingRecords ? 'secured-users' : 'dashboard')
+                }}
+              >
+                {adminPage === 'secured-users' ? 'Dashboard' : 'Special user'}
+              </button>
+            )}
+          </div>
           <a className="network-pill" href="https://bscscan.com" target="_blank" rel="noreferrer">
             <span className="network-dot" /> BNB Chain <ExternalLink size={12} />
           </a>
