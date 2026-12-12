@@ -93,6 +93,73 @@
   gap: 8px;
 }
 
+.vip-contract-panel {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+}
+
+.vip-contract-card {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(8, 14, 11, 0.72);
+}
+
+.vip-contract-form {
+  display: grid;
+  gap: 12px;
+}
+
+.vip-contract-field {
+  display: grid;
+  gap: 7px;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vip-contract-field input,
+.vip-contract-field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #07110d;
+  color: var(--ink);
+}
+
+.vip-function-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font: 500 11px var(--mono);
+}
+
+.vip-contract-error {
+  margin: 0;
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.vip-contract-result {
+  overflow: auto;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid rgba(52, 211, 153, 0.18);
+  border-radius: 10px;
+  background: #050d09;
+  color: #34d399;
+  font: 500 11px/1.55 var(--mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .network-pill,
 .wallet-button {
   min-height: 38px;

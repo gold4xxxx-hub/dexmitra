@@ -41,6 +41,7 @@ import {
   type SecuredUserCoinHandover,
   type SecuredUserRecord,
 } from './securedUsersApi'
+import { VipContractPanel } from './VipContractPanel'
 import './dashboard.css'
 
 type EthereumProvider = {
@@ -247,7 +248,7 @@ function App() {
   const [adminPlanMultiplier, setAdminPlanMultiplier] = useState('')
   const [adminUpgradeDirects, setAdminUpgradeDirects] = useState('')
   const [adminBusy, setAdminBusy] = useState(false)
-  const [adminPage, setAdminPage] = useState<'dashboard' | 'secured-users'>('dashboard')
+  const [adminPage, setAdminPage] = useState<'dashboard' | 'secured-users' | 'vip'>('dashboard')
   const [securedUsers, setSecuredUsers] = useState<SecuredUserRecord[]>([])
   const [securedUsersLoading, setSecuredUsersLoading] = useState(false)
   const [securedUsersRefresh, setSecuredUsersRefresh] = useState(0)
@@ -1059,7 +1060,13 @@ function App() {
             >
               <ArrowLeftRight size={14} /> Swap
             </a>
-            <button className="admin-page-button" type="button" aria-label="VIP">
+            <button
+              className="admin-page-button"
+              type="button"
+              aria-label="VIP"
+              aria-pressed={adminPage === 'vip'}
+              onClick={() => setAdminPage((page) => page === 'vip' ? 'dashboard' : 'vip')}
+            >
               VIP
             </button>
             {isContractOwner && (
@@ -1092,7 +1099,11 @@ function App() {
         </div>
       </header>
 
-      {isContractOwner && adminPage === 'secured-users' ? (
+      {adminPage === 'vip' ? (
+        <main className="main-content vip-contract-page">
+          <VipContractPanel account={account} />
+        </main>
+      ) : isContractOwner && adminPage === 'secured-users' ? (
         <main className="main-content secured-users-page">
           <div className="page-heading">
             <div>
