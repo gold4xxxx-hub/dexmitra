@@ -1218,13 +1218,14 @@ function App() {
             </section>
           )}
         </main>
+      ) : vipPanelOpen ? (
+      <main id="top" className="main-content">
+        <div className="vip-dashboard-panel">
+          <VipContractPanel account={account} />
+        </div>
+      </main>
       ) : (
       <main id="top" className="main-content">
-        {vipPanelOpen && (
-          <div className="vip-dashboard-panel">
-            <VipContractPanel account={account} />
-          </div>
-        )}
         <div className="page-heading">
           <div>
             <p className="eyebrow">ACCOUNT CONSOLE <span>·</span> BSC MAINNET</p>
