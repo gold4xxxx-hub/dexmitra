@@ -32,6 +32,10 @@ type VipBalances = {
   gc: string
   stable: string
 }
+type RoiIncome = {
+  gc: string
+  stable: string
+}
 type VipInput = {
   name: string
   type: string
@@ -141,6 +145,8 @@ export function VipContractPanel({
   const [actionBusy, setActionBusy] = useState(false)
   const [contractBalances, setContractBalances] = useState<VipBalances | null>(null)
   const [balanceError, setBalanceError] = useState('')
+  const [roiIncome, setRoiIncome] = useState<RoiIncome | null>(null)
+  const [roiIncomeError, setRoiIncomeError] = useState('')
   const [vipSuperAdmin, setVipSuperAdmin] = useState<Address | null>(null)
   const [vipPendingSuperAdmin, setVipPendingSuperAdmin] = useState<Address | null>(null)
   const [vipAdminStatus, setVipAdminStatus] = useState<number | null>(null)
@@ -257,6 +263,49 @@ export function VipContractPanel({
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+
+    if (!account) {
+      setRoiIncome(null)
+      setRoiIncomeError('')
+      return () => { active = false }
+    }
+
+    void (async () => {
+      try {
+        const [gcSummary, stableSummary] = await Promise.all([
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'getCapSummary',
+            args: [account, 0],
+          }),
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'getCapSummary',
+            args: [account, 1],
+          }),
+        ])
+
+        if (active) {
+          const gcValues = gcSummary as unknown as readonly bigint[]
+          const stableValues = stableSummary as unknown as readonly bigint[]
+          setRoiIncome({
+            gc: formatUnits(gcValues[2], 6),
+            stable: formatUnits(stableValues[2], 18),
+          })
+          setRoiIncomeError('')
+        }
+      } catch (caught) {
+        if (active) setRoiIncomeError(readableError(caught))
+      }
+    })()
+
+    return () => { active = false }
+  }, [account])
 
   function changeFunction(name: string) {
     setFunctionName(name)
@@ -465,6 +514,22 @@ export function VipContractPanel({
           </div>
           {balanceError && <p className="vip-contract-error" role="alert">{balanceError}</p>}
         </div>
+
+        {account && (
+          <div className="vip-contract-card">
+            <div className="vip-contract-summary">
+              <div>
+                <p className="eyebrow">YOUR ROI INCOME</p>
+                <p className="subheading">Total ROI earned for your connected wallet.</p>
+              </div>
+              <div className="vip-contract-balances">
+                <div><span>GC</span><strong>{roiIncome?.gc ?? 'Loading…'}</strong></div>
+                <div><span>USDT BEP-20</span><strong>{roiIncome?.stable ?? 'Loading…'}</strong></div>
+              </div>
+              {roiIncomeError && <p className="vip-contract-error" role="alert">{roiIncomeError}</p>}
+            </div>
+          </div>
+        )}
 
         <div className="vip-user-actions">
           <p className="eyebrow">USER ACTIONS</p>
