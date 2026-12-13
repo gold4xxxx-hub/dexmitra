@@ -493,8 +493,8 @@ export function VipContractPanel({
               <label className="vip-contract-field">
                 <span>Payment token</span>
                 <select value={token} onChange={(event) => setToken(event.target.value as VipToken)}>
-                  <option value="gc">GC (Token type 0)</option>
-                  <option value="stable">USDT BEP-20 (Token type 1)</option>
+                  <option value="gc">GC</option>
+                  <option value="stable">USDT BEP-20</option>
                 </select>
               </label>
             )}
