@@ -45,6 +45,9 @@ type VipFunction = Omit<AbiFunction, 'inputs' | 'outputs'> & {
 const vipFunctions = (vipContractAbi as Abi).filter(
   (item): item is VipFunction => item.type === 'function',
 )
+const firstVipWriteFunction = vipFunctions.find(
+  (item) => item.stateMutability !== 'view' && item.stateMutability !== 'pure',
+)!
 const USDT_BEP20_ADDRESS = '0x55d398326f99059fF775485246999027B3197955' as Address
 
 const publicClient = createPublicClient({
@@ -129,7 +132,7 @@ export function VipContractPanel({
   const [vipPendingSuperAdmin, setVipPendingSuperAdmin] = useState<Address | null>(null)
   const [vipAdminStatus, setVipAdminStatus] = useState<number | null>(null)
   const [adminLookupError, setAdminLookupError] = useState('')
-  const [functionName, setFunctionName] = useState<string>(vipFunctions[0].name)
+  const [functionName, setFunctionName] = useState<string>(firstVipWriteFunction.name)
   const [inputValues, setInputValues] = useState<Record<number, string>>({})
   const [result, setResult] = useState('')
   const [error, setError] = useState('')
