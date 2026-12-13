@@ -111,11 +111,9 @@ type ContractBalance = {
 
 export function VipContractPanel({
   account,
-  isAdmin,
   contractBalance,
 }: {
   account: Address | null
-  isAdmin: boolean
   contractBalance: ContractBalance
 }) {
   const [action, setAction] = useState<VipAction>('register')
@@ -140,11 +138,11 @@ export function VipContractPanel({
   const selectedFunction = vipFunctions.find((item) => item.name === functionName)!
   const isRead = selectedFunction.stateMutability === 'view' || selectedFunction.stateMutability === 'pure'
   const isVipAdmin = Boolean(
-    isAdmin || (account && (
+    account && (
       (vipSuperAdmin && account.toLowerCase() === vipSuperAdmin.toLowerCase())
       || (vipPendingSuperAdmin && account.toLowerCase() === vipPendingSuperAdmin.toLowerCase())
       || vipAdminStatus === 1
-    )),
+    ),
   )
 
   useEffect(() => {
