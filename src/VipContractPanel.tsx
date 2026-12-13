@@ -31,6 +31,7 @@ type VipBalances = {
   bnb: string
   gc: string
   stable: string
+  registrationFee: string
 }
 type VipInput = {
   name: string
@@ -172,7 +173,7 @@ export function VipContractPanel({
             functionName: 'stableToken',
           }),
         ])
-        const [bnbBalance, gcDecimals, stableDecimals, gcBalance, stableBalance] = await Promise.all([
+        const [bnbBalance, gcDecimals, stableDecimals, gcBalance, stableBalance, registrationFee] = await Promise.all([
           publicClient.getBalance({ address: VIP_CONTRACT_ADDRESS }),
           publicClient.readContract({
             address: gcAddress as Address,
@@ -196,6 +197,11 @@ export function VipContractPanel({
             functionName: 'balanceOf',
             args: [VIP_CONTRACT_ADDRESS],
           }),
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'registrationFee',
+          }),
         ])
 
         if (active) {
@@ -203,6 +209,7 @@ export function VipContractPanel({
             bnb: formatUnits(bnbBalance, 18),
             gc: formatUnits(gcBalance as unknown as bigint, Number(gcDecimals)),
             stable: formatUnits(stableBalance as unknown as bigint, Number(stableDecimals)),
+            registrationFee: formatUnits(registrationFee as bigint, Number(stableDecimals)),
           })
         }
       } catch (caught) {
@@ -447,20 +454,30 @@ export function VipContractPanel({
 
           <form onSubmit={(event) => void executeUserAction(event)} className="vip-contract-form">
             {action === 'register' && (
-              <label className="vip-contract-field">
-                <span>Sponsor address</span>
-                <input
-                  value={sponsor}
-                  onChange={(event) => setSponsor(event.target.value)}
-                  placeholder="0x..."
-                  required
-                />
-              </label>
+              <>
+                <label className="vip-contract-field">
+                  <span>Sponsor address</span>
+                  <input
+                    value={sponsor}
+                    onChange={(event) => setSponsor(event.target.value)}
+                    placeholder="0x..."
+                    required
+                  />
+                </label>
+                <label className="vip-contract-field">
+                  <span>Payment token</span>
+                  <input value="Stable" readOnly />
+                </label>
+                <label className="vip-contract-field">
+                  <span>Amount</span>
+                  <input value={contractBalances?.registrationFee ?? 'Loading…'} readOnly />
+                </label>
+              </>
             )}
 
             {action !== 'register' && (
               <label className="vip-contract-field">
-                <span>Token</span>
+                <span>Payment token</span>
                 <select value={token} onChange={(event) => setToken(event.target.value as VipToken)}>
                   <option value="gc">GC (Token type 0)</option>
                   <option value="stable">Stable (Token type 1)</option>
