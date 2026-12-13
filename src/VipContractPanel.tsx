@@ -48,7 +48,19 @@ const vipFunctions = (vipContractAbi as Abi).filter(
 const vipWriteFunctions = vipFunctions.filter(
   (item) => item.stateMutability !== 'view' && item.stateMutability !== 'pure',
 )
-const firstVipWriteFunction = vipWriteFunctions[0]
+const firstVipWriteFunction = vipWriteFunctions.find(
+  (item) => item.name === 'setGlobalRoiRate',
+) ?? vipWriteFunctions[0]
+const vipAdminFunctionLabels: Record<string, string> = {
+  setGlobalRoiRate: 'Set global ROI rate',
+  setLevelIncomePercent: 'Set level income percentage',
+  setLevelIncomePercents: 'Set all level income percentages',
+  setPayoutWindow: 'Set payout window',
+  setPayoutsEnabled: 'Enable / disable payouts',
+  setRoiInterval: 'Set ROI interval',
+  setRegistrationFee: 'Set registration fee',
+  setPaused: 'Pause / unpause contract',
+}
 const USDT_BEP20_ADDRESS = '0x55d398326f99059fF775485246999027B3197955' as Address
 
 const publicClient = createPublicClient({
@@ -141,6 +153,9 @@ export function VipContractPanel({
 
   const selectedFunction = vipFunctions.find((item) => item.name === functionName)!
   const isRead = selectedFunction.stateMutability === 'view' || selectedFunction.stateMutability === 'pure'
+  const isVipSuperAdmin = Boolean(
+    account && vipSuperAdmin && account.toLowerCase() === vipSuperAdmin.toLowerCase(),
+  )
   const isVipAdmin = Boolean(
     account && (
       (vipSuperAdmin && account.toLowerCase() === vipSuperAdmin.toLowerCase())
@@ -528,13 +543,15 @@ export function VipContractPanel({
 
         {isVipAdmin && (
           <div className="vip-admin-functions">
-            <p className="eyebrow">ADMIN FUNCTIONS · {vipWriteFunctions.length} AVAILABLE</p>
+            <p className="eyebrow">
+              {isVipSuperAdmin ? 'SUPER ADMIN DASHBOARD' : 'ADMIN DASHBOARD'} · {vipWriteFunctions.length} SETTINGS
+            </p>
             <label className="vip-contract-field">
               <span>Function</span>
               <select value={functionName} onChange={(event) => changeFunction(event.target.value)}>
                 {vipWriteFunctions.map((item) => (
                   <option key={item.name} value={item.name}>
-                    {item.name} ({item.stateMutability})
+                    {vipAdminFunctionLabels[item.name] ?? item.name}
                   </option>
                 ))}
               </select>
