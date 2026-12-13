@@ -102,7 +102,19 @@ function stringifyResult(value: unknown) {
   )
 }
 
-export function VipContractPanel({ account }: { account: Address | null }) {
+type ContractBalance = {
+  address: Address
+  usdt: string
+  gc: string
+}
+
+export function VipContractPanel({
+  account,
+  contractBalance,
+}: {
+  account: Address | null
+  contractBalance: ContractBalance
+}) {
   const [action, setAction] = useState<VipAction>('register')
   const [sponsor, setSponsor] = useState('')
   const [amount, setAmount] = useState('')
@@ -373,13 +385,28 @@ export function VipContractPanel({ account }: { account: Address | null }) {
       <div className="page-heading">
         <div>
           <p className="eyebrow">VIP CONTRACT · BSC</p>
-          <h1>VIP functions</h1>
+          <h1>VIP dashboard</h1>
           <p className="subheading">Register, invest, re-invest, and withdraw with the VIP contract.</p>
         </div>
       </div>
 
       <div className="vip-contract-card">
         <div className="vip-contract-summary">
+          <div>
+            <p className="eyebrow">CONTRACT BALANCE</p>
+            <a
+              href={`https://bscscan.com/address/${contractBalance.address}`}
+              target="_blank"
+              rel="noreferrer"
+              className="vip-contract-address"
+            >
+              {contractBalance.address}
+            </a>
+          </div>
+          <div className="vip-contract-balances">
+            <div><span>USDT</span><strong>{contractBalance.usdt}</strong></div>
+            <div><span>GC</span><strong>{contractBalance.gc}</strong></div>
+          </div>
           <div>
             <p className="eyebrow">CONTRACT ADDRESS</p>
             <a

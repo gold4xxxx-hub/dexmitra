@@ -1221,7 +1221,14 @@ function App() {
       ) : vipPanelOpen ? (
       <main id="top" className="main-content">
         <div className="vip-dashboard-panel">
-          <VipContractPanel account={account} />
+          <VipContractPanel
+            account={account}
+            contractBalance={{
+              address: CONTRACT_ADDRESS,
+              usdt: prettyAmount(contractUsdtBalance ?? undefined, 18),
+              gc: prettyAmount(contractGcBalance ?? undefined, 6),
+            }}
+          />
         </div>
       </main>
       ) : (
