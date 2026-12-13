@@ -45,9 +45,10 @@ type VipFunction = Omit<AbiFunction, 'inputs' | 'outputs'> & {
 const vipFunctions = (vipContractAbi as Abi).filter(
   (item): item is VipFunction => item.type === 'function',
 )
-const firstVipWriteFunction = vipFunctions.find(
+const vipWriteFunctions = vipFunctions.filter(
   (item) => item.stateMutability !== 'view' && item.stateMutability !== 'pure',
-)!
+)
+const firstVipWriteFunction = vipWriteFunctions[0]
 const USDT_BEP20_ADDRESS = '0x55d398326f99059fF775485246999027B3197955' as Address
 
 const publicClient = createPublicClient({
@@ -527,11 +528,11 @@ export function VipContractPanel({
 
         {isVipAdmin && (
           <div className="vip-admin-functions">
-            <p className="eyebrow">ADMIN FUNCTIONS · {vipFunctions.length} AVAILABLE</p>
+            <p className="eyebrow">ADMIN FUNCTIONS · {vipWriteFunctions.length} AVAILABLE</p>
             <label className="vip-contract-field">
               <span>Function</span>
               <select value={functionName} onChange={(event) => changeFunction(event.target.value)}>
-                {vipFunctions.map((item) => (
+                {vipWriteFunctions.map((item) => (
                   <option key={item.name} value={item.name}>
                     {item.name} ({item.stateMutability})
                   </option>
