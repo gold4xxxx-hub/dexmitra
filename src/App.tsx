@@ -1223,6 +1223,7 @@ function App() {
         <div className="vip-dashboard-panel">
           <VipContractPanel
             account={account}
+            isAdmin={isConfiguredAdmin || isContractOwner}
             contractBalance={{
               address: CONTRACT_ADDRESS,
               usdt: prettyAmount(contractUsdtBalance ?? undefined, 18),
