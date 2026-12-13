@@ -45,6 +45,7 @@ type VipFunction = Omit<AbiFunction, 'inputs' | 'outputs'> & {
 const vipFunctions = (vipContractAbi as Abi).filter(
   (item): item is VipFunction => item.type === 'function',
 )
+const USDT_BEP20_ADDRESS = '0x55d398326f99059fF775485246999027B3197955' as Address
 
 const publicClient = createPublicClient({
   chain: bsc,
@@ -190,18 +191,11 @@ export function VipContractPanel({
 
     void (async () => {
       try {
-        const [gcAddress, stableAddress] = await Promise.all([
-          publicClient.readContract({
-            address: VIP_CONTRACT_ADDRESS,
-            abi: vipContractAbi as Abi,
-            functionName: 'gcToken',
-          }),
-          publicClient.readContract({
-            address: VIP_CONTRACT_ADDRESS,
-            abi: vipContractAbi as Abi,
-            functionName: 'stableToken',
-          }),
-        ])
+        const gcAddress = await publicClient.readContract({
+          address: VIP_CONTRACT_ADDRESS,
+          abi: vipContractAbi as Abi,
+          functionName: 'gcToken',
+        })
         const [bnbBalance, gcDecimals, stableDecimals, gcBalance, stableBalance] = await Promise.all([
           publicClient.getBalance({ address: VIP_CONTRACT_ADDRESS }),
           publicClient.readContract({
@@ -210,7 +204,7 @@ export function VipContractPanel({
             functionName: 'decimals',
           }),
           publicClient.readContract({
-            address: stableAddress as Address,
+            address: USDT_BEP20_ADDRESS,
             abi: erc20Abi,
             functionName: 'decimals',
           }),
@@ -221,7 +215,7 @@ export function VipContractPanel({
             args: [VIP_CONTRACT_ADDRESS],
           }),
           publicClient.readContract({
-            address: stableAddress as Address,
+            address: USDT_BEP20_ADDRESS,
             abi: balanceOfAbi,
             functionName: 'balanceOf',
             args: [VIP_CONTRACT_ADDRESS],
@@ -296,19 +290,12 @@ export function VipContractPanel({
 
       if (action === 'register') {
         const sponsorAddress = getAddress(sponsor)
-        const [stableAddress, registrationFee] = await Promise.all([
-          publicClient.readContract({
-            address: VIP_CONTRACT_ADDRESS,
-            abi: vipContractAbi as Abi,
-            functionName: 'stableToken',
-          }),
-          publicClient.readContract({
-            address: VIP_CONTRACT_ADDRESS,
-            abi: vipContractAbi as Abi,
-            functionName: 'registrationFee',
-          }),
-        ])
-        await approveToken(walletClient, stableAddress as Address, registrationFee as bigint)
+        const registrationFee = await publicClient.readContract({
+          address: VIP_CONTRACT_ADDRESS,
+          abi: vipContractAbi as Abi,
+          functionName: 'registrationFee',
+        })
+        await approveToken(walletClient, USDT_BEP20_ADDRESS, registrationFee as bigint)
         hash = await walletClient.writeContract({
           address: VIP_CONTRACT_ADDRESS,
           abi: vipContractAbi as Abi,
@@ -330,11 +317,13 @@ export function VipContractPanel({
         if (!amount || Number(amount) < 50000) {
           throw new Error('Minimum investment amount is 50,000 USDT/GC.')
         }
-        const tokenAddress = await publicClient.readContract({
-          address: VIP_CONTRACT_ADDRESS,
-          abi: vipContractAbi as Abi,
-          functionName: token === 'gc' ? 'gcToken' : 'stableToken',
-        })
+        const tokenAddress = token === 'gc'
+          ? await publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'gcToken',
+          })
+          : USDT_BEP20_ADDRESS
         const decimals = await publicClient.readContract({
           address: tokenAddress as Address,
           abi: erc20Abi,
@@ -453,7 +442,7 @@ export function VipContractPanel({
           <div className="vip-contract-balances">
             <div><span>BNB</span><strong>{contractBalances?.bnb ?? 'Loading…'}</strong></div>
             <div><span>GC</span><strong>{contractBalances?.gc ?? 'Loading…'}</strong></div>
-            <div><span>Stable</span><strong>{contractBalances?.stable ?? 'Loading…'}</strong></div>
+            <div><span>USDT BEP-20</span><strong>{contractBalances?.stable ?? 'Loading…'}</strong></div>
           </div>
           {balanceError && <p className="vip-contract-error" role="alert">{balanceError}</p>}
         </div>
@@ -491,7 +480,7 @@ export function VipContractPanel({
                 </label>
                 <label className="vip-contract-field">
                   <span>Payment token</span>
-                  <input value="Stable" readOnly />
+                  <input value="USDT BEP-20" readOnly />
                 </label>
                 <label className="vip-contract-field">
                   <span>Amount</span>
@@ -505,7 +494,7 @@ export function VipContractPanel({
                 <span>Payment token</span>
                 <select value={token} onChange={(event) => setToken(event.target.value as VipToken)}>
                   <option value="gc">GC (Token type 0)</option>
-                  <option value="stable">Stable (Token type 1)</option>
+                  <option value="stable">USDT BEP-20 (Token type 1)</option>
                 </select>
               </label>
             )}
