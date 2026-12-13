@@ -31,7 +31,6 @@ type VipBalances = {
   bnb: string
   gc: string
   stable: string
-  registrationFee: string
 }
 type VipInput = {
   name: string
@@ -126,6 +125,8 @@ export function VipContractPanel({
   const [contractBalances, setContractBalances] = useState<VipBalances | null>(null)
   const [balanceError, setBalanceError] = useState('')
   const [vipSuperAdmin, setVipSuperAdmin] = useState<Address | null>(null)
+  const [vipPendingSuperAdmin, setVipPendingSuperAdmin] = useState<Address | null>(null)
+  const [vipAdminStatus, setVipAdminStatus] = useState<number | null>(null)
   const [adminLookupError, setAdminLookupError] = useState('')
   const [functionName, setFunctionName] = useState<string>(vipFunctions[0].name)
   const [inputValues, setInputValues] = useState<Record<number, string>>({})
@@ -136,25 +137,53 @@ export function VipContractPanel({
   const selectedFunction = vipFunctions.find((item) => item.name === functionName)!
   const isRead = selectedFunction.stateMutability === 'view' || selectedFunction.stateMutability === 'pure'
   const isVipAdmin = Boolean(
-    account && vipSuperAdmin && account.toLowerCase() === vipSuperAdmin.toLowerCase(),
+    account && (
+      (vipSuperAdmin && account.toLowerCase() === vipSuperAdmin.toLowerCase())
+      || (vipPendingSuperAdmin && account.toLowerCase() === vipPendingSuperAdmin.toLowerCase())
+      || vipAdminStatus === 1
+    ),
   )
 
   useEffect(() => {
     let active = true
-    void publicClient.readContract({
-      address: VIP_CONTRACT_ADDRESS,
-      abi: vipContractAbi as Abi,
-      functionName: 'superAdmin',
-    }).then((admin) => {
-      if (active) setVipSuperAdmin(admin as Address)
-    }).catch((caught) => {
-      if (active) setAdminLookupError(readableError(caught))
-    })
+    void (async () => {
+      try {
+        const [superAdmin, pendingSuperAdmin, adminStatus] = await Promise.all([
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'superAdmin',
+          }),
+          publicClient.readContract({
+            address: VIP_CONTRACT_ADDRESS,
+            abi: vipContractAbi as Abi,
+            functionName: 'pendingSuperAdmin',
+          }),
+          account
+            ? publicClient.readContract({
+              address: VIP_CONTRACT_ADDRESS,
+              abi: vipContractAbi as Abi,
+              functionName: 'adminStatus',
+              args: [account],
+            })
+            : Promise.resolve(null),
+        ])
+
+        if (active) {
+          setVipSuperAdmin(superAdmin as Address)
+          setVipPendingSuperAdmin(pendingSuperAdmin as Address)
+          setVipAdminStatus(adminStatus === null ? null : Number(adminStatus))
+          setAdminLookupError('')
+        }
+      } catch (caught) {
+        if (active) setAdminLookupError(readableError(caught))
+      }
+    })()
 
     return () => {
       active = false
     }
-  }, [])
+  }, [account])
 
   useEffect(() => {
     let active = true
@@ -173,7 +202,7 @@ export function VipContractPanel({
             functionName: 'stableToken',
           }),
         ])
-        const [bnbBalance, gcDecimals, stableDecimals, gcBalance, stableBalance, registrationFee] = await Promise.all([
+        const [bnbBalance, gcDecimals, stableDecimals, gcBalance, stableBalance] = await Promise.all([
           publicClient.getBalance({ address: VIP_CONTRACT_ADDRESS }),
           publicClient.readContract({
             address: gcAddress as Address,
@@ -197,11 +226,6 @@ export function VipContractPanel({
             functionName: 'balanceOf',
             args: [VIP_CONTRACT_ADDRESS],
           }),
-          publicClient.readContract({
-            address: VIP_CONTRACT_ADDRESS,
-            abi: vipContractAbi as Abi,
-            functionName: 'registrationFee',
-          }),
         ])
 
         if (active) {
@@ -209,7 +233,6 @@ export function VipContractPanel({
             bnb: formatUnits(bnbBalance, 18),
             gc: formatUnits(gcBalance as unknown as bigint, Number(gcDecimals)),
             stable: formatUnits(stableBalance as unknown as bigint, Number(stableDecimals)),
-            registrationFee: formatUnits(registrationFee as bigint, Number(stableDecimals)),
           })
         }
       } catch (caught) {
@@ -304,7 +327,9 @@ export function VipContractPanel({
           chain: bsc,
         })
       } else {
-        if (!amount || Number(amount) <= 0) throw new Error('Enter a valid amount.')
+        if (!amount || Number(amount) < 50000) {
+          throw new Error('Minimum investment amount is 50,000 USDT/GC.')
+        }
         const tokenAddress = await publicClient.readContract({
           address: VIP_CONTRACT_ADDRESS,
           abi: vipContractAbi as Abi,
@@ -470,7 +495,7 @@ export function VipContractPanel({
                 </label>
                 <label className="vip-contract-field">
                   <span>Amount</span>
-                  <input value={contractBalances?.registrationFee ?? 'Loading…'} readOnly />
+                  <input value="500" readOnly />
                 </label>
               </>
             )}
@@ -490,7 +515,7 @@ export function VipContractPanel({
                 <span>Amount</span>
                 <input
                   type="number"
-                  min="0"
+                  min="50000"
                   step="any"
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
