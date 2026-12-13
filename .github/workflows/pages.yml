@@ -39,7 +39,8 @@ jobs:
             echo "::error::Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in GitHub Actions variables or secrets, or configure them in .env.example."
             exit 1
           fi
-          export VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY
+          printf 'VITE_SUPABASE_URL=%s\n' "$VITE_SUPABASE_URL" > .env.production.local
+          printf 'VITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$VITE_SUPABASE_PUBLISHABLE_KEY" >> .env.production.local
           npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
