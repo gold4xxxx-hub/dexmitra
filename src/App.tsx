@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  ArrowLeftRight,
   ArrowDownLeft,
   ArrowUpRight,
   BadgeAlert,
@@ -1052,15 +1051,6 @@ function App() {
         </a>
         <div className="topbar-right">
           <div className="topbar-actions">
-            <a
-              className="admin-page-button"
-              href="https://pancakeswap.finance/swap"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Open PancakeSwap"
-            >
-              <ArrowLeftRight size={14} /> Swap
-            </a>
             <button
               className="admin-page-button"
               type="button"
