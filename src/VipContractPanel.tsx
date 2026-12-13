@@ -65,6 +65,10 @@ const vipAdminFunctionLabels: Record<string, string> = {
   setRegistrationFee: 'Set registration fee',
   setPaused: 'Pause / unpause contract',
 }
+const vipAdminFunctionDefaults: Record<string, Record<number, string>> = {
+  setGlobalRoiRate: { 0: '250' },
+  setRoiInterval: { 0: '2592000' },
+}
 const USDT_BEP20_ADDRESS = '0x55d398326f99059fF775485246999027B3197955' as Address
 
 const publicClient = createPublicClient({
@@ -152,7 +156,9 @@ export function VipContractPanel({
   const [vipAdminStatus, setVipAdminStatus] = useState<number | null>(null)
   const [adminLookupError, setAdminLookupError] = useState('')
   const [functionName, setFunctionName] = useState<string>(firstVipWriteFunction.name)
-  const [inputValues, setInputValues] = useState<Record<number, string>>({})
+  const [inputValues, setInputValues] = useState<Record<number, string>>(
+    vipAdminFunctionDefaults[firstVipWriteFunction.name] ?? {},
+  )
   const [result, setResult] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -309,7 +315,7 @@ export function VipContractPanel({
 
   function changeFunction(name: string) {
     setFunctionName(name)
-    setInputValues({})
+    setInputValues(vipAdminFunctionDefaults[name] ?? {})
     setResult('')
     setError('')
   }
@@ -634,7 +640,13 @@ export function VipContractPanel({
             <form onSubmit={(event) => void execute(event)} className="vip-contract-form">
               {selectedFunction.inputs.map((input, index) => (
                 <label className="vip-contract-field" key={`${input.type}-${index}`}>
-                  <span>{input.name || `arg${index + 1}`} ({input.type})</span>
+                  <span>
+                    {selectedFunction.name === 'setGlobalRoiRate' && input.name === 'rate'
+                      ? 'Monthly ROI rate (250 = 2.5%)'
+                      : selectedFunction.name === 'setRoiInterval' && input.name === 'intervalSeconds'
+                        ? 'ROI interval (2592000 = 30 days)'
+                        : `${input.name || `arg${index + 1}`} (${input.type})`}
+                  </span>
                   <input
                     value={inputValues[index] ?? ''}
                     onChange={(event) => setInputValues((current) => ({
