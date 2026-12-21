@@ -40,7 +40,6 @@ import {
   type SecuredUserCoinHandover,
   type SecuredUserRecord,
 } from './securedUsersApi'
-import { VipContractPanel } from './VipContractPanel'
 import './dashboard.css'
 
 type EthereumProvider = {
@@ -248,7 +247,6 @@ function App() {
   const [adminUpgradeDirects, setAdminUpgradeDirects] = useState('')
   const [adminBusy, setAdminBusy] = useState(false)
   const [adminPage, setAdminPage] = useState<'dashboard' | 'secured-users'>('dashboard')
-  const [vipPanelOpen, setVipPanelOpen] = useState(false)
   const [securedUsers, setSecuredUsers] = useState<SecuredUserRecord[]>([])
   const [securedUsersLoading, setSecuredUsersLoading] = useState(false)
   const [securedUsersRefresh, setSecuredUsersRefresh] = useState(0)
@@ -1051,18 +1049,6 @@ function App() {
         </a>
         <div className="topbar-right">
           <div className="topbar-actions">
-            <button
-              className="admin-page-button"
-              type="button"
-              aria-label="VIP"
-              aria-pressed={vipPanelOpen}
-              onClick={() => {
-                setAdminPage('dashboard')
-                setVipPanelOpen((open) => !open)
-              }}
-            >
-              VIP
-            </button>
             {isContractOwner && (
               <button
                 className="admin-page-button"
@@ -1074,7 +1060,6 @@ function App() {
                     setSecuredUserError('')
                   }
                   setAdminPage(openingRecords ? 'secured-users' : 'dashboard')
-                  setVipPanelOpen(false)
                 }}
               >
                 {adminPage === 'secured-users' ? 'Dashboard' : 'Special user'}
@@ -1218,19 +1203,6 @@ function App() {
             </section>
           )}
         </main>
-      ) : vipPanelOpen ? (
-      <main id="top" className="main-content">
-        <div className="vip-dashboard-panel">
-          <VipContractPanel
-            account={account}
-            contractBalance={{
-              address: CONTRACT_ADDRESS,
-              usdt: prettyAmount(contractUsdtBalance ?? undefined, 18),
-              gc: prettyAmount(contractGcBalance ?? undefined, 6),
-            }}
-          />
-        </div>
-      </main>
       ) : (
       <main id="top" className="main-content">
         <div className="page-heading">
